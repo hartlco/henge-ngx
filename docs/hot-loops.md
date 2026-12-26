@@ -1,12 +1,20 @@
 # Hot ARM64 loops in Henge
 
-[Issue #66](https://github.com/hartlco/henge-ngx/issues/66) tracks this experiment.
-[Frontpage build 275](https://builds.hartl.co/apps/henge-ios/builds/0.4.0-275)
-includes it with **Hot loops (experimental)** off by default.
+Hot loops is on by default in the app and command-line engine on `main`
+([#66](https://github.com/hartlco/henge-ngx/issues/66)). Henge keeps an
+explicitly saved Off setting. To opt out, turn off **Settings → Performance →
+Hot loops (experimental)**, shut down the virtual Mac and start it again.
+Resuming a paused session keeps its old settings. On the command line, set
+`HV_HOT_LOOPS=0`. In the app, a value in `Documents/henge-env.txt` overrides
+the switch on each start.
+
+The published test builds [275](https://builds.hartl.co/apps/henge-ios/builds/0.4.0-275)
+and [277](https://builds.hartl.co/apps/henge-ios/builds/0.4.0-277) both default
+to Off. Only the loop changes from 275 are included on `main`.
 
 ## Try it on an iPad
 
-1. Install build 275, enable JIT as usual and leave **Settings → Performance →
+1. Enable JIT as usual and turn **Settings → Performance →
    Hot loops (experimental)** off. Keep Grouped memory accesses and Superblocks
    on. Remove any `HV_HOT_LOOPS` override from `henge-env.txt` for this test.
 2. Put the supplied `Henge-Loops.zip` in **Files → On My iPad → henge-ngx →
@@ -63,14 +71,38 @@ There are no runtime profiling counters in the build.
 
 The [tests](../tests/test_hot_loops.c) compare [assembly fixtures](../tests/hot_loops_programs.S)
 with native ARM64 and check the emitted back edge. Run `make test` and
-`HV_HOT_LOOPS=1 make test` on an Apple silicon Mac. The focused test runs
+`HV_HOT_LOOPS=0 make test` on an Apple silicon Mac. The focused test runs
 both switch positions with grouping and superblocks disabled and enabled.
 It exercises overlapping buffers, reversed pages, register pressure, CBZ and
 CBNZ, pending exits, invalidation, helper returns and a precise store fault.
-The CLI setting also defaults to off. Henge applies the iOS preference before
-each Mac starts, then applies overrides from `henge-env.txt`.
+The [app settings test](../tests/test_engine_tuning.swift) checks the fresh
+default, saved choices and adding and removing file overrides between starts.
 
-## Measurements
+## iPad comparison
+
+The iPad ran one session per build and switch position. Times are in
+milliseconds. The RGB, copy and warm PDF results are medians of five runs
+within each session. The first and repeat totals each cover a document, a PDF
+and Quick Look thumbnails.
+
+| Workload | 275 off | 275 on | 277 off | 277 on |
+|---|---:|---:|---:|---:|
+| RGB conversion | 22.02 | 15.77 | 22.87 | 15.79 |
+| RGB control | 14.63 | 15.28 | 15.69 | 15.70 |
+| Large copy | 15.60 | 15.47 | 16.68 | 15.47 |
+| Short copies | 16.61 | 17.49 | 17.76 | 17.46 |
+| Warm PDF | 335.92 | 319.21 | 348.99 | 341.29 |
+| First total | 932 | 923 | 944 | 966 |
+| Repeat total | 796 | 761 | 808 | 817 |
+
+RGB conversion took about 28% less time on 275 and 31% less on 277.
+Both checksums matched across all four sessions. Short copies took longer
+on 275 with the switch on, and the launch totals moved in opposite directions
+across builds. The results support the targeted RGB improvement. They do
+not establish a general desktop gain or a benefit from 277's additional JIT
+changes. Battery use, thermals and input latency were not measured.
+
+## Mac-hosted measurements
 
 An instrumented build profiled a disposable macOS 15.6.1 guest on an Apple M4
 Mac. The host ran four guest CPUs with 4 GB of RAM and a 512 MB code cache.

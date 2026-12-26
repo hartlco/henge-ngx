@@ -197,6 +197,11 @@ static int resume_copy(unsigned count) {
 
 int main(void) {
     if (hv_machine_init(&m, 16 << 20)) return 1;
+    const char *setting = getenv("HV_HOT_LOOPS");
+    if (hv_knob[HV_K_HOT_LOOPS] != (setting ? atoi(setting) : 1)) {
+        puts("unexpected hot loop setting at startup");
+        return 1;
+    }
     hv_machine_add_ram(&m, (uintptr_t)loops_begin, loops_finish - loops_begin, (void *)loops_begin, 1);
     for (int i = 0; i < PAGES; i++)
         hv_machine_add_ram(&m, (uintptr_t)ref + i * PAGE, PAGE, ram[PAGES - i - 1], 0);

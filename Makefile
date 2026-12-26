@@ -37,7 +37,7 @@ endif
 TESTS = $(B)/test_classify $(B)/test_jit_region $(B)/test_operands $(B)/test_jit $(B)/test_mem $(B)/test_stream $(B)/test_hot_loops $(B)/test_native_calls \
         $(B)/test_mmu $(B)/test_exc $(B)/test_devices $(B)/test_dt_fixup $(B)/test_csr $(B)/test_shutdown $(B)/test_guest_clock $(B)/test_net_wait $(B)/test_share \
         $(B)/test_vt_encoder $(B)/test_vt_host $(B)/test_pvg_hash $(B)/test_platform $(B)/test_serial $(B)/test_legacy_vmm \
-        $(B)/test_guest_sleep $(B)/test_guest_assertions $(B)/test_saved_session $(B)/test_app_switch $(B)/test_session_start \
+        $(B)/test_guest_sleep $(B)/test_guest_assertions $(B)/test_saved_session $(B)/test_app_switch $(B)/test_engine_tuning $(B)/test_session_start \
         $(B)/test_hvsparse $(B)/test_machine_files $(B)/test_photo_export $(B)/test_session_memory $(B)/test_arch_display \
         $(B)/test_arch_resources $(B)/test_mac_display $(B)/test_tailscale_restore
 
@@ -226,6 +226,9 @@ $(B)/test_photo_export: ios/Henge/PhotoExportBatch.swift ios/Henge/ExportJob.swi
 	xcrun --sdk macosx swiftc $^ -o $@
 
 $(B)/test_app_switch: ios/Henge/AppSwitch.swift tests/test_app_switch.swift | $(B)
+	xcrun --sdk macosx swiftc $^ -o $@
+
+$(B)/test_engine_tuning: ios/Henge/EngineTuning.swift tests/test_engine_tuning.swift | $(B)
 	xcrun --sdk macosx swiftc $^ -o $@
 
 $(B)/test_session_start: ios/Henge/SessionStart.swift tests/test_session_start.swift | $(B)

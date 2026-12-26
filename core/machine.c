@@ -46,6 +46,7 @@ static void knobs_init(void) {
        entries stale, not just the incoming one's). It was worth ~3% on a process-spawn loop; not worth guest memory. */
     if (!getenv("HV_IJC_PAGES")) hv_knob[HV_K_IJCPAGES] = 1;
     if (!getenv("HV_STREAM_LOOPS")) hv_knob[HV_K_STREAM_LOOPS] = 1;
+    if (!getenv("HV_HOT_LOOPS")) hv_knob[HV_K_HOT_LOOPS] = 1;
     if (!getenv("HV_NATIVE_CALLS")) hv_knob[HV_K_NATIVE_CALLS] = 1;
     if (!getenv("HV_DISPLAY_TIMER")) hv_knob[HV_K_DISPLAY_TIMER] = 1;
     if (!getenv("HV_LAST_REFRESH")) hv_knob[HV_K_LAST_REFRESH] = 1;

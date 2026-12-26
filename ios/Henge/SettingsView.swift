@@ -45,7 +45,7 @@ struct SettingsView: View {
     @AppStorage(EngineTuning.fastFlushKey) private var fastFlush = true
     @AppStorage(EngineTuning.wfiSpinKey) private var wfiSpin = false
     @AppStorage(EngineTuning.superblocksKey) private var superblocks = true
-    @AppStorage(EngineTuning.hotLoopsKey) private var hotLoops = false
+    @AppStorage(EngineTuning.hotLoopsKey) private var hotLoops = EngineTuning.defaultHotLoops
     @AppStorage(EngineTuning.groupsKey) private var groups = true
     @AppStorage(JITBootstrap.codeCacheKey) private var codeCacheMB = JITBootstrap.defaultCodeCacheMB
     @AppStorage(EngineTuning.sipKey) private var sip = EngineTuning.SIPMode.standard

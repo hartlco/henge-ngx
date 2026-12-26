@@ -6,6 +6,12 @@ Every change keeps its original author in the git history.
 
 ## Unreleased
 
+### Performance
+- **Hot loops** is on by default for new and existing installations with no
+  saved preference. It speeds up some ARM64 loops, including RGB conversion.
+  Henge keeps a saved Off setting. To opt out, turn it off under
+  **Settings → Performance** and shut down and restart the virtual Mac.
+
 ### Shared folders
 - On supported macOS Sequoia guests, **My Shared Files** now reports the
   original file creation date, including for folders added through
