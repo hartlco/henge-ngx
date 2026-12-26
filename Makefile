@@ -34,7 +34,7 @@ VK_LIBS = $(MVK_MAC_LIB) -framework AppKit -framework IOKit -lc++
 METAL_LIBS += $(VK_LIBS)
 endif
 
-TESTS = $(B)/test_classify $(B)/test_jit_region $(B)/test_operands $(B)/test_jit $(B)/test_mem $(B)/test_stream $(B)/test_native_calls \
+TESTS = $(B)/test_classify $(B)/test_jit_region $(B)/test_operands $(B)/test_jit $(B)/test_mem $(B)/test_stream $(B)/test_hot_loops $(B)/test_native_calls \
         $(B)/test_mmu $(B)/test_exc $(B)/test_devices $(B)/test_dt_fixup $(B)/test_csr $(B)/test_shutdown $(B)/test_guest_clock $(B)/test_net_wait $(B)/test_share \
         $(B)/test_vt_encoder $(B)/test_vt_host $(B)/test_pvg_hash $(B)/test_platform $(B)/test_serial $(B)/test_legacy_vmm \
         $(B)/test_guest_sleep $(B)/test_guest_assertions $(B)/test_saved_session $(B)/test_app_switch $(B)/test_session_start \
@@ -284,6 +284,9 @@ $(B)/test_%: tests/test_%.c tests/%_programs.S tests/harness.S tests/harness.h $
 	$(CC) $(CFLAGS) -Itests tests/test_$*.c tests/$*_programs.S tests/harness.S $(ENGINE) -lz -o $@
 
 # Standalone client for measuring the translator inside a macOS guest.
+$(B)/bench_hot_loops: tests/bench_hot_loops.c | $(B)
+	$(CC) $(CFLAGS) -arch arm64 -mmacosx-version-min=13 $< -o $@
+
 $(B)/bench_stream: tests/bench_stream.c | $(B)
 	$(CC) $(CFLAGS) -arch arm64 -mmacosx-version-min=13 -fno-builtin-memcpy $< -framework Accelerate -lz -o $@
 

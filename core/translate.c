@@ -84,6 +84,16 @@ typedef struct {
     uint32_t copy_at;
 } Group;
 
+/* A short, straight-line loop can borrow registers unused by the guest
+   for the whole body. Keep the original instructions for memory helpers. */
+#define HOT_LOOP_INSNS 32
+typedef struct {
+    uint64_t va;
+    uint32_t len, head;
+    uint32_t original[HOT_LOOP_INSNS], mapped[HV_MAX_BLOCK_INSNS];
+    uint8_t guest[3], host[3], count;
+} HotLoop;
+
 typedef struct {
     uint32_t hot[MAX_WORDS], cold[MAX_WORDS];
     uint32_t *w;        /* the part being written */
@@ -123,6 +133,7 @@ typedef struct {
     uint32_t cur_i;
     uint32_t copy_live;                 /* guest x6, x7 or x15 still in its own host register after a copy or load */
     uint32_t mem_live;                  /* copy_live as the load or store being translated found it */
+    HotLoop loop;
     int nogroup;                        /* translating plain (copies, or the retry when they do not fit) */
     int u_live, u_prev;                 /* slot + 1 when x15 holds that group's addend after the last instruction */
     int overflow;
@@ -1145,8 +1156,136 @@ static void put_stream_loop(Emit *e, const uint32_t *code, uint32_t n, uint32_t 
     /* The original conditional branch now handles exits and page changes. */
 }
 
+/* Keep guest x6/x7/x15 in unused registers across iterations. The normal
+   memory emitter still owns host x6/x7/x15. With no other stolen operands
+   in this body, neither it nor the ALU emitter needs cpu->spill. */
+static void enter_hot_loop(Emit *e) {
+    HotLoop *l = &e->loop;
+    spill(e, l->host, l->count);
+    for (int i = 0; i < l->count; i++) put(e, LDR_X(l->host[i], 28, slot_of(l->guest[i])));
+}
+
+static void leave_hot_loop(Emit *e) {
+    HotLoop *l = &e->loop;
+    for (int i = 0; i < l->count; i++) put(e, STR_X(l->host[i], 28, slot_of(l->guest[i])));
+    unspill(e, l->host, l->count);
+}
+
+/* A post-indexed scalar load and store on distinct ordinary bases cannot
+   form a group. Both use the base directly, so translate_mem only needs
+   T and U (x7 and x15). Keep the copied value in x6 without a spill. */
+static int hot_copy_uses_x6(const uint32_t *code, uint32_t n) {
+    if (n != 3 || hv_field_reg(code[0], 1) == hv_field_reg(code[1], 1) ||
+        (code[2] & 0x7fc00000) != 0x71000000 ||
+        is_stolen(code[2] & 31) || is_stolen((code[2] >> 5) & 31)) return 0;
+    for (int i = 0; i < 2; i++) {
+        HvMemOp op;
+        if (hv_mem_decode(code[i], &op) || op.kind != HV_MEM_SINGLE || op.vec || op.store != i ||
+            op.mode != HV_ADDR_POST || op.rn == 31 || is_stolen(op.rn) ||
+            !is_free(op.rt) || op.rt != (code[0] & 31)) return 0;
+    }
+    return 1;
+}
+
+static void plan_hot_loop(Emit *e, uint64_t va) {
+    if (e->flags || e->slow_mem || e->flat || e->m->trace || e->m->watch_pa ||
+        e->m->watch_va || hv_knob[HV_K_TEST3] || !hoist_check(e, va, va) || e->n) return;
+
+    /* Reject most blocks on the first branch/system word, before decoding
+       the body. Only a conditional branch to the block start qualifies. */
+    HotLoop *l = &e->loop;
+    uint32_t n = 0;
+    for (; n < e->code_count && n <= HOT_LOOP_INSNS; n++)
+        if ((e->code[n] & 0x1c000000) == 0x14000000) break;
+    if (n < 2 || n > HOT_LOOP_INSNS || n == e->code_count ||
+        e->m->stop_pc - va <= 4 * n || e->m->stop_pc2 - va <= 4 * n) return;
+    uint32_t br = e->code[n];
+    int cb = (br & 0x7e000000) == 0x34000000;
+    if ((!cb && ((br & 0xff000010) != 0x54000000 || (br & 15) >= 14)) ||
+        sext((br >> 5) & 0x7ffff, 19) != -(int64_t)n) return;
+
+    /* Emit the exact snapshot we checked. Only explicit register fields
+       are changed, never immediate bits, SIMD register numbers or SP. */
+    uint8_t fields[HOT_LOOP_INSNS + 1], map[32];
+    uint32_t used = 0;
+    int touches = 0, scalar = 0, vector = 0;
+    memcpy(l->original, e->code, n * sizeof br);
+    for (uint32_t i = 0; i <= n; i++) {
+        uint32_t w = i == n ? br : l->original[i];
+        if (i == n) {
+            fields[i] = cb ? HV_FIELD_RD : 0;
+        } else if (hv_classify(w) == HV_INSN_COPY) {
+            fields[i] = hv_gpr_fields(w) & 15;
+            if (!fields[i] && (w & 0x9e000000) != 0x0e000000) return;
+        } else {
+            HvMemOp op;
+            if (hv_classify(w) != HV_INSN_MEMORY || hv_mem_decode(w, &op)) return;
+            int structure = op.kind == HV_MEM_VEC_MULTI || op.kind == HV_MEM_VEC_SINGLE;
+            if (!structure && op.kind != HV_MEM_SINGLE && op.kind != HV_MEM_PAIR) return;
+            fields[i] = HV_FIELD_RN;
+            if (op.mode == HV_ADDR_REG || (structure && op.mode == HV_ADDR_POST && op.rm != 31))
+                fields[i] |= HV_FIELD_RM;
+            if (op.vec) vector = 1;
+            else {
+                scalar = 1;
+                fields[i] |= HV_FIELD_RD | (op.kind == HV_MEM_PAIR ? HV_FIELD_RA : 0);
+            }
+        }
+        for (int f = 0; f < 4; f++) if (fields[i] & (1u << f)) {
+            int r = hv_field_reg(w, f);
+            used |= 1u << r;
+            if (is_free(r)) touches++;
+        }
+    }
+    /* Leave vector streams to put_stream_loop, including its indexed form. */
+    if ((vector && !scalar) || touches < 2 || (used & (1u << 18 | 1u << 28))) return;
+    int direct_copy = !cb && hot_copy_uses_x6(l->original, n);
+    uint32_t taken = used | (1u << 6 | 1u << 7 | 1u << 15);
+    l->count = 0;
+    for (int r = 0; r < 31; r++) if (is_free(r) && (used & (1u << r))) {
+        int h = direct_copy ? 6 : pick(&taken);
+        if (h < 0) return;
+        l->guest[l->count] = r;
+        l->host[l->count++] = map[r] = h;
+    }
+    for (uint32_t i = 0; i <= n; i++) {
+        uint32_t w = i == n ? br : l->original[i];
+        for (int f = 0; f < 4; f++) if (fields[i] & (1u << f)) {
+            int r = hv_field_reg(w, f);
+            if (is_free(r)) w = hv_field_set(w, f, map[r]);
+        }
+        l->mapped[i] = w;
+    }
+    memcpy(l->mapped + n + 1, e->code + n + 1, (e->code_count - n - 1) * sizeof br);
+    e->code = l->mapped;
+    l->va = va;
+    l->len = n;
+    enter_hot_loop(e);
+    l->head = e->n;
+}
+
 /* Ends the block (returns 1), or 0 for a conditional branch the block goes on past. */
 static int translate_branch(Emit *e, uint32_t insn, uint64_t pc) {
+    if (e->loop.len && e->cur_i == e->loop.len) {
+        uint32_t requested = stream_exit_check(e);
+        put(e, insn);
+        patch_branch(&e->w[e->n - 1], (int64_t)e->loop.head - (e->n - 1));
+        cold_on(e);
+        link_here(e, requested, 0);
+        /* Evaluate a CBZ/CBNZ on the loop value even after giving its
+           register back. Neither the move nor the restores change NZCV. */
+        if ((insn & 0x7e000000) == 0x34000000) {
+            put(e, MOV_X(7, (insn & 31)));
+            insn = hv_field_set(insn, 0, 7);
+        }
+        leave_hot_loop(e);
+        put_requested_exit(e, insn, e->loop.va, pc);
+        cold_off(e);
+        leave_hot_loop(e);
+        if (superblocks() && go_on(e, pc, e->cur_i)) return 0;
+        put_branch_exit(e, pc + 4, 1);
+        return 1;
+    }
     if ((insn & 0x7c000000) == 0x14000000) { /* B, BL */
         uint64_t target = pc + sext(insn & 0x3ffffff, 26) * 4;
         if (insn >> 31) {
@@ -1493,6 +1632,7 @@ static void translate_mem(Emit *e, uint32_t insn, uint64_t pc) {
     /* Stand-ins for x18/x28 operands: Rt (or Rs for RMW) in T, the other in U. */
     int rt = op.rt, rt2 = op.rt2, rs = op.rs;
     int rt_stolen = !op.vec && is_stolen(op.rt);
+    if (rt == 6 && e->cur_i < e->loop.len && e->loop.host[0] == 6) rt_stolen = 0; /* hot_copy_uses_x6 */
     int rt2_stolen = pair && !op.vec && is_stolen(op.rt2);
     int rs_stolen = rmw && is_stolen(op.rs);
     if (rmw) {
@@ -2349,10 +2489,16 @@ static uint32_t link_site(Emit *e, uint32_t at) {
 static void emit_ool(Emit *e) {
     for (uint32_t i = 0; i < e->nool; i++) {
         Ool *o = &e->ool[i];
+        /* Includes plain copies of failed groups. A helper may take a
+           precise abort, so expose the real registers and instruction.
+           Both successful returns (retry and resume) re-enter the loop. */
+        int loop = o->kind == OOL_SLOW && o->pc - e->loop.va < 4 * e->loop.len;
+        if (loop) o->insn = e->loop.original[(o->pc - e->loop.va) / 4];
         int refill = o->kind == OOL_SLOW && o->rflags;
         uint32_t retry = o->retry;
         if (refill && (!e->flat || o->reload)) { /* the refill's way back counts words, so a word near it to go on from */
             retry = e->n;
+            if (loop) enter_hot_loop(e);
             if (o->reload) put(e, LDR_X(o->reload - 1, 28, o->reload_slot)); /* the base the hot part did not load */
             put(e, B_OP);
             plink(e, e->n - 1, 1, o->retry, 0);
@@ -2382,7 +2528,9 @@ static void emit_ool(Emit *e) {
                comes back to run the access again; else it is the usual helper. */
             put(e, MOV_X(7, o->addr));
             unspill(e, o->restore, o->nrestore);
+            if (loop) leave_hot_loop(e);
             put_helper_refill(e, o->pc, o->insn, o->rflags, retry);
+            if (loop) enter_hot_loop(e);
             if (o->result) put(e, LDR_X(o->result, 28, slot_of(o->result)));
             put(e, B_OP);
             plink(e, e->n - 1, 1, o->join, 0);
@@ -2406,7 +2554,9 @@ static void emit_ool(Emit *e) {
             put_helper(e, o->pc, o->insn, HV_OP_MSR);
             put_exit(e, o->pc + 4);
         } else {
+            if (loop) leave_hot_loop(e);
             put_helper(e, o->pc, o->insn, o->kind == OOL_SYS ? HV_OP_SYS : o->kind == OOL_MRS ? HV_OP_MRS : HV_OP_MEM);
+            if (loop) enter_hot_loop(e);
             put(e, B_OP);
             plink(e, e->n - 1, 1, o->join, 0);
         }
@@ -2743,7 +2893,9 @@ static int translate_emit(HvMachine *m, HvBlock *b, const uint32_t *code, uint32
         int op = hv_native_entry(m, b, code, avail);
         if (op) put_helper(e, b->va, (uint32_t)(b->pa >> HV_TLB_PAGE_BITS), op);
     }
-    plan_groups(e, code, max, b->va);
+    e->loop.len = 0;
+    if (hv_knob[HV_K_HOT_LOOPS] == 1) plan_hot_loop(e, b->va);
+    plan_groups(e, e->code, max, b->va);
     uint32_t i = 0;
     int ended = 0;
     while (i < max && !ended) {
@@ -2769,7 +2921,7 @@ static int translate_emit(HvMachine *m, HvBlock *b, const uint32_t *code, uint32
                 return translate_emit(m, b, fixed, max, nogroup);
             }
         }
-        ended = translate_one(e, code[i], pc);
+        ended = translate_one(e, e->code[i], pc);
         if (m->stats_interval) {
             HvInsnKind k = hv_classify(code[i]);
             m->stats.kind_insns[k & 15]++;
@@ -2782,7 +2934,7 @@ static int translate_emit(HvMachine *m, HvBlock *b, const uint32_t *code, uint32
     if (!ended) put_branch_exit(e, b->va + 4ull * i, 1);
     b->ninsns = i;
     uint32_t inline_words = e->n;
-    if (!e->nogroup && e->ngrp && emit_group_copies(e, code, b->va, i) != 0) return -1;
+    if (!e->nogroup && e->ngrp && emit_group_copies(e, e->code, b->va, i) != 0) return -1;
     cold_on(e);
     emit_ool(e);
     if (m->stats_interval) {

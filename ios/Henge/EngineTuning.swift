@@ -8,6 +8,7 @@ enum EngineTuning {
     static let superblocksKey = "henge.perf.superblocks"
     static let wfiSpinKey = "henge.perf.wfiSpin"
     static let fastFlushKey = "henge.perf.fastFlush"
+    static let hotLoopsKey = "henge.perf.hotLoops"
     static let groupsKey = "henge.perf.groups"
     static let sipKey = "henge.perf.sip"
 
@@ -78,6 +79,7 @@ enum EngineTuning {
         // Superblocks default ON (ship posture): only an explicit stored off turns it off.
         if d.object(forKey: superblocksKey) == nil || d.bool(forKey: superblocksKey) { env["HV_SUPERBLOCKS"] = "1" } else { unsetenv("HV_SUPERBLOCKS") }
         if d.object(forKey: groupsKey) as? Bool == false { env["HV_GROUPS"] = "0" }
+        env["HV_HOT_LOOPS"] = d.bool(forKey: hotLoopsKey) ? "1" : "0"
         if d.bool(forKey: wfiSpinKey) { env["HV_WFI_SPIN"] = "50" }
         if d.object(forKey: fastFlushKey) as? Bool == false { env["HV_FLUSH"] = "0" }
         // SIP: off by default, so the tree's own configuration stays; henge-env.txt can still override it below.
