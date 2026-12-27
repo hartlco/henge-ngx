@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run in a logged-in macOS guest with the controller described in docs/jit-gather.md.
+# Run in a logged-in macOS guest with the controller described in docs/research/jit-gather.md.
 set -euo pipefail
 export LC_ALL=C
 if [[ ${HENGE_DAILY_ARCHIVE:-0} == 1 ]]; then source "$(dirname "$0")/bench_zip.sh"; fi

@@ -102,8 +102,8 @@ In a separate instrumented guest, two passes of the
 [everyday suite](vimage-convert.md) produced these application counts per
 pass. The probe counted entries, including nested calls and queries. A
 call count does not measure CPU time. The PDF and web intervals exercised
-the system frameworks used by those tasks. No Capture One export or Zen
-session was involved.
+the system frameworks used by those tasks. No third-party photo editor or
+browser was involved.
 
 | Task | Calls in one pass | Implication |
 | --- | --- | --- |

@@ -14,7 +14,7 @@ several reads from the same table between short sequences of masks and
 bit extracts. The arithmetic already executes as Arm instructions. Each
 indexed read normally translates its guest address separately.
 
-With `HV_GROUPS=1 HV_JIT_GATHER=1`, the [translator](../core/translate.c)
+With `HV_GROUPS=1 HV_JIT_GATHER=1`, the [translator](../../core/translate.c)
 can check a 512-byte range once and use the resulting host base for
 multiple 16-bit reads. No guest library addresses or symbols are needed.
 Starting with iPad build 238, both are on by default. To compare, shut
@@ -39,7 +39,7 @@ command-line host still requires both settings to opt in.
   table contents. Only actual accesses can fault. The optimized path
   keeps each load, index, shift, destination and program order.
 
-[Assembly fixtures](../tests/stream_programs.S) and [host tests](../tests/test_stream.c)
+[Assembly fixtures](../../tests/stream_programs.S) and [host tests](../../tests/test_stream.c)
 compare memory and registers against native execution. Cases include
 every byte value, unaligned bases, output overlapping the input, reversed
 backing pages, a partially unmapped table with valid indices, and a final
@@ -75,7 +75,7 @@ and −0.6% on iPad. Packing won four of eight Mac pairs and five of eight
 iPad pairs. Neither result supports a general browsing or packing claim.
 
 These initial workloads used generated content. They did not measure
-Capture One, subjective scrolling smoothness, battery life or sustained
+photo editors, subjective scrolling smoothness, battery life or sustained
 performance.
 
 ## Retest with the build 237 defaults
@@ -173,11 +173,11 @@ switch asks the host to flush translated code, even when the value
 repeats. After acknowledgement and a five-second settling period, each
 trial warms the PDF and row workloads once.
 
-* The [row test](../tests/bench_vimage_rows.c) measures 1,024 separate
+* The [row test](../../tests/bench_vimage_rows.c) measures 1,024 separate
   calls for a 1,536 × 1,024 image. Each trial reports the median of
   eight such sweeps per layout. Other batch sizes run as controls.
   All modes must match the single-row output, including padding.
-* [PDFKit](../tests/bench_daily.m) finds text on 12 generated pages,
+* [PDFKit](../../tests/bench_daily.m) finds text on 12 generated pages,
   renders 12 thumbnails and zooms six pages. Each trial uses the median
   of three timed runs. A separate render hashes all 18 images.
 * WKWebView opens a local article in an ephemeral store, decodes 12

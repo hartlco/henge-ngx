@@ -881,7 +881,7 @@ int hv_dt_fixup_start(uint8_t *r, uint64_t size, uint64_t base, const char *prod
     const char *sv = getenv("HV_SIP");
     /* The live variable (host/vm.c) is what the app uses. The device-tree write is a lab-only attempt at a
        boot-time route: HV_SIP_DT makes it run too, because taking over lp-stng is not something to do on a
-       kernel whose local-policy handling has not been checked (docs/sip-off.md). */
+       kernel whose local-policy handling has not been checked (docs/research/sip-off.md). */
     sip_want = sv && *sv && getenv("HV_SIP_DT") != NULL;
     sip_value = sip_want ? strtoull(sv, NULL, 0) : 0;
     sip_logged = 0;

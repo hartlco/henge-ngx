@@ -145,8 +145,7 @@ logs `asleep`, measures the engine's host CPU for 20 s and sends a key 30 s
 after the sleep (110 s in the cycle that first schedules a wake). A guest daemon
 records the boot time, a marker file, the wake reason, the kernel and powerd
 logs, network and disk after the wake, and whether the Mac is still awake 35 s
-later. The host takes screenshots before and after. The runs are in
-`build/ipad-efficiency/kernels47/runs` (see Lab).
+later. The host takes screenshots before and after.
 
 | | 13.6 (22G120) | 14.6.1 (23G93) | 15.6.1 (24G90) | 26.6.2 (25G83) | 27.2 (26B123) |
 |---|---|---|---|---|---|
@@ -327,8 +326,8 @@ the iPad battery result.
 
 ## Lab
 
-The harness is `build/ipad-efficiency/sleep24` (local, not committed): a cloned
-macOS VM, `run.py`, and a guest script that runs at login. The useful runs:
+The test harness is a cloned macOS VM, a driver script on the host and a guest
+script that runs at login. It is not in this repository. The useful runs:
 
 - `HV_SLEEP_TIMEOUT=180` and no input: `guest requested sleep on cpu 0`, `asleep`,
   then `wake: HV_SLEEP_TIMEOUT`.
@@ -342,8 +341,8 @@ macOS VM, `run.py`, and a guest script that runs at login. The useful runs:
 - Three sleep/wake cycles ran in one session; each `SYSTEM_SUSPEND` logged the same
   wake entry and each key woke the Mac.
 
-The five-kernel matrix of issue #47 is in `build/ipad-efficiency/kernels47`
-(local, not committed):
+The five-kernel matrix of issue #47 used these scripts, which are not in this
+repository either:
 
 - `install.py VER` restores `ipsw/VER.ipsw` onto a fresh 64 GB disk with the
   engine and `HV_PSCI_LOG=1`. That boot of the restore OS is the installer test.

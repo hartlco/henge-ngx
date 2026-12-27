@@ -13,7 +13,7 @@ enum EngineTuning {
     static let groupsKey = "henge.perf.groups"
     static let sipKey = "henge.perf.sip"
 
-    /// System Integrity Protection as the next Mac boots (docs/sip-off.md): the engine holds the kernel's live
+    /// System Integrity Protection as the next Mac boots (docs/research/sip-off.md): the engine holds the kernel's live
     /// csr_config for that boot — nothing on disk changes. Standard leaves it at the installer's policy.
     enum SIPMode: Int, CaseIterable, Identifiable {
         case standard = 0
@@ -59,11 +59,11 @@ enum EngineTuning {
         "HV_FS_CACHE": "0",
         // An iPad measured 11% more frames with grouped accesses (one TLB check for several on one register, issue #164).
         "HV_GROUPS": "1",
-        // Share page checks for bounded color table reads (docs/jit-gather.md).
+        // Share page checks for bounded color table reads (docs/research/jit-gather.md).
         "HV_JIT_GATHER": "1",
-        // Keep a load result for the next instruction in loops such as deflate (docs/streaming-compression.md).
+        // Keep a load result for the next instruction in loops such as deflate (docs/research/streaming-compression.md).
         "HV_LOAD_FORWARD": "1",
-        // Image loops measured on the M5 iPad (docs/image-paths.md). Each can be disabled in henge-env.txt.
+        // Image loops measured on the M5 iPad (docs/research/image-paths.md). Each can be disabled in henge-env.txt.
         "HV_INDEXED_STREAMS": "1", // indexed SIMD loops used by vImage channel shuffles
         "HV_JIT_REFILL": "1",      // grouped byte reads used by the JPEG decoder
         "HV_STATS": "10",      // seconds between engine stats lines in the log; 0 = off

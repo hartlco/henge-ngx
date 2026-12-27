@@ -29,7 +29,7 @@
    HV_BOOTARGS="...": appends the string to boot_args.CommandLine, the command
    line XNU's arm_init copies out of iBoot's structure (the path PE_parse_boot_argn
    reads). Lab only, off by default: it exists to test whether AMFI's page-in
-   signature checks can be skipped (docs/amfi-off.md: on Sequoia's 24G90 kernel,
+   signature checks can be skipped (docs/research/amfi-off.md: on Sequoia's 24G90 kernel,
    amfi_get_out_of_my_way=1 does not skip them). */
 
 /* Copies the strings (NULL or empty: leave that one alone). Returns 1 if there

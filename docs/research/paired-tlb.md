@@ -1,20 +1,20 @@
 # Paired ARM64 TLB lookups
 
-Keep Henge's [single-access address check](https://github.com/hartlco/henge-ngx/blob/f1f47cac991c3f9aa93c7eec9ed13d58a71c9da9/core/translate.c#L1450)
+Keep henge-ngx's [single-access address check](https://github.com/hartlco/henge-ngx/blob/f1f47cac991c3f9aa93c7eec9ed13d58a71c9da9/core/translate.c#L1450)
 ([#65](https://github.com/hartlco/henge-ngx/issues/65)). Loading the permission
 tag and host address adjustment together cost more CPU time on all eight
 workloads. Source-text LZ4 was slower in every round.
 
 [SwiptermKit](https://github.com/swipt-automation/SwiptermKit/blob/41634cd2571ace5a4d97f868bfe35ad1a938dc88/VMM/cpu/cpu_jit.inc#L906-L951)
-reserves registers for separate read and write tables. Henge shares a 32-byte
+reserves registers for separate read and write tables. henge-ngx shares a 32-byte
 entry. The prototype reordered that entry so one ARM64 `LDP` could fetch the
 adjustment and either permission tag. It needed extra address arithmetic in
 user mode. The layout control used the reordered entry with two scalar loads.
-The measurements below apply to these Henge variants.
+The measurements below apply to these henge-ngx variants.
 
 ## Method
 
-The baseline was Henge `f1f47cac991c` on an Apple M4 Mac running macOS 27.3.
+The baseline was henge-ngx `f1f47cac991c` on an Apple M4 Mac running macOS 27.3.
 The JIT ran ARM64 guest code with translation enabled. EL0 denotes user mode
 and EL1 denotes kernel mode. Each codec decoded 2 MiB of source text, ARM64
 code, sparse pages, records or dictionary data. A recursive tree traversal

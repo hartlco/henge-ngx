@@ -181,7 +181,7 @@ static NSString *statusPath(unsigned long seq) {
 
 - (BOOL)connected { return self.statusAt && -self.statusAt.timeIntervalSinceNow < 90; }
 
-// ---- System Integrity Protection (docs/sip-off.md) ----
+// ---- System Integrity Protection (docs/research/sip-off.md) ----
 
 - (void)refreshSIP {
     uint32_t config = 0;
@@ -234,7 +234,7 @@ static NSString *statusPath(unsigned long seq) {
 // "rev" goes up when a group gains jobs: a group turned off under an older rev shows as on again, so one
 // click turns off the new jobs too (Restore still turns back on everything the group ever turned off).
 // "optIn" groups weaken the Mac's protection: Reduce Background Work leaves them alone, and they say so when asked.
-// What each one costs, from the iPad logs, is in docs/sip-off.md.
+// What each one costs, from the iPad logs, is in docs/research/sip-off.md.
 
 static NSArray<NSArray<NSString *> *> *serviceJobFolders(void) {
     return @[ @[ @"system", @"/System/Library/LaunchDaemons" ], @[ @"gui", @"/System/Library/LaunchAgents" ],

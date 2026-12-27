@@ -1,4 +1,4 @@
-"""Summarize one marked bench_daily.sh run using the group order in docs/vimage-convert.md."""
+"""Summarize one marked bench_daily.sh run using the group order in docs/research/vimage-convert.md."""
 
 import argparse
 import csv

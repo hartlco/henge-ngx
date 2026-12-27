@@ -1,15 +1,14 @@
-# Hot ARM64 loops in Henge
+# Hot ARM64 loops
 
 Hot loops is on by default in the app and command-line engine on `main`
-([#66](https://github.com/hartlco/henge-ngx/issues/66)). Henge keeps an
+([#66](https://github.com/hartlco/henge-ngx/issues/66)). henge-ngx keeps an
 explicitly saved Off setting. To opt out, turn off **Settings → Performance →
 Hot loops (experimental)**, shut down the virtual Mac and start it again.
 Resuming a paused session keeps its old settings. On the command line, set
 `HV_HOT_LOOPS=0`. In the app, a value in `Documents/henge-env.txt` overrides
 the switch on each start.
 
-The published test builds [275](https://builds.hartl.co/apps/henge-ios/builds/0.4.0-275)
-and [277](https://builds.hartl.co/apps/henge-ios/builds/0.4.0-277) both default
+The measurements below come from test builds 275 and 277, which both defaulted
 to Off. Only the loop changes from 275 are included on `main`.
 
 ## Try it on an iPad
@@ -17,13 +16,14 @@ to Off. Only the loop changes from 275 are included on `main`.
 1. Enable JIT as usual and turn **Settings → Performance →
    Hot loops (experimental)** off. Keep Grouped memory accesses and Superblocks
    on. Remove any `HV_HOT_LOOPS` override from `henge-env.txt` for this test.
-2. Put the supplied `Henge-Loops.zip` in **Files → On My iPad → henge-ngx →
-   Shared**. In the virtual Mac, copy it from **My Shared Files** in Finder to
-   the Desktop and expand it there. Use the same extracted folder for every run.
-3. Let login activity settle. Double-click `Run.command` or run
-   `bash ~/Desktop/Henge-Loops/Run.command` in Terminal. Save the five times,
-   both PASS lines and the PDF checksum.
-4. Shut down the Mac, enable Hot loops in Henge and start the same Mac again.
+2. On an Apple silicon Mac, run `make build/bench_hot_loops build/bench_daily`.
+   Put both executables and [bench_hot_loops.sh](../../tests/bench_hot_loops.sh)
+   in one folder under **Files → On My iPad → henge-ngx → Shared**. In the virtual
+   Mac, copy the folder from **My Shared Files** to the Desktop. Use that copy
+   for every run.
+3. Let login activity settle. Run `bash bench_hot_loops.sh` from that folder in
+   Terminal. Save the five times, both PASS lines and the PDF checksum.
+4. Shut down the Mac, enable Hot loops in henge-ngx and start the same Mac again.
    Repeat the test, then repeat once more with the switch off. Keep the
    display, power state, memory, code cache and other settings unchanged.
    A paused session keeps its existing settings.
@@ -34,17 +34,14 @@ to Off. Only the loop changes from 275 are included on `main`.
    watching for rendering errors, stalls, input lag and heat. Disable the
    switch and restart the Mac to go back.
 
-The guest kit needs no compiler or network. Its [runner](../tests/bench_hot_loops.sh)
-uses generated data in a temporary directory. To build it from source on
-Apple silicon, run `make build/bench_hot_loops build/bench_daily`. Copy both
-executables and the runner to the same folder in the Mac guest. Run
-`bash bench_hot_loops.sh` from that folder. Each microbenchmark checks its
+The guest needs no compiler or network. The runner uses generated data in a
+temporary directory. Each microbenchmark checks its
 output against the expected bytes. The PDF test searches the text, renders
 12 thumbnails and six zoomed pages, and reports a digest of those images.
 
 ## How it works
 
-The [translator](../core/translate.c) normally keeps guest x6, x7 and x15 in
+The [translator](../../core/translate.c) normally keeps guest x6, x7 and x15 in
 the CPU structure, leaving three host registers for address translation.
 With `HV_HOT_LOOPS=1`, it examines the first conditional branch of a user
 block. A B.cond, CBZ or CBNZ returning to its start can keep those values in
@@ -69,13 +66,13 @@ There are no runtime profiling counters in the build.
   return restore the loop mapping. Page checks, access order, writeback and
   the failed-group path remain in the regular memory emitter.
 
-The [tests](../tests/test_hot_loops.c) compare [assembly fixtures](../tests/hot_loops_programs.S)
+The [tests](../../tests/test_hot_loops.c) compare [assembly fixtures](../../tests/hot_loops_programs.S)
 with native ARM64 and check the emitted back edge. Run `make test` and
 `HV_HOT_LOOPS=0 make test` on an Apple silicon Mac. The focused test runs
 both switch positions with grouping and superblocks disabled and enabled.
 It exercises overlapping buffers, reversed pages, register pressure, CBZ and
 CBNZ, pending exits, invalidation, helper returns and a precise store fault.
-The [app settings test](../tests/test_engine_tuning.swift) checks the fresh
+The [app settings test](../../tests/test_engine_tuning.swift) checks the fresh
 default, saved choices and adding and removing file overrides between starts.
 
 ## iPad comparison
@@ -129,7 +126,7 @@ and its reverse. The host set `HV_HOT_LOOPS` through the input controller at
 each trial, waited for confirmation and allowed three seconds after the
 translation cache flush. Each trial primed the guest apps before timing.
 The [trials](hot-loops.csv) record milliseconds. The first four tests use
-five measured samples per trial. [vImage](../tests/bench_vimage_rows.c)
+five measured samples per trial. [vImage](../../tests/bench_vimage_rows.c)
 uses eight per mode. PDFKit, the typeset document, Quick Look and image
 export each use five. Each table entry is the median of eight trial
 medians for that setting. Time change is the ratio of those medians minus

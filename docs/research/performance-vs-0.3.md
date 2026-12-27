@@ -40,7 +40,7 @@ Allowing [temporary write buffering](https://github.com/apple-oss-distributions/
 
 ## Battery and input
 
-The Mac comparisons left the [iPad scheduling policy](../core/machine.c#L102-L135) off. They used cold boots and never exercised [five-minute idle sleep](../ios/Henge/GuestSleep.swift) or the [shorter restore boost](https://github.com/hartlco/henge-ngx/commit/e6b863ba1911f13a6a2d68f8b4ec0827c74fd78c). Shortening the boost from 90 to 5 seconds roughly halved estimated process energy in a separate three-minute M4 test. This does not measure iPad battery life.
+The Mac comparisons left the [iPad scheduling policy](../../core/machine.c#L102-L135) off. They used cold boots and never exercised [five-minute idle sleep](../../ios/Henge/GuestSleep.swift) or the [shorter restore boost](https://github.com/hartlco/henge-ngx/commit/e6b863ba1911f13a6a2d68f8b4ec0827c74fd78c). Shortening the boost from 90 to 5 seconds roughly halved estimated process energy in a separate three-minute M4 test. This does not measure iPad battery life.
 
 With that policy enabled on the Mac, unattended scripts ran at background priority after idle. A Shift keypress triggered the input boost in all six pairs. The median ZIP, PDF and JPEG batch took 6.95 s unattended and 1.05 s after the keypress.
 
@@ -49,14 +49,14 @@ With that policy enabled on the Mac, unattended scripts ran at background priori
 The M5 iPad tests below isolate individual changes in the fork. The full 0.3 comparison above ran on a Mac.
 
 - **Mac apps benefit automatically.** henge-ngx groups [JPEG byte reads and pixel operations](image-paths.md#m5-ipad-pro) and speeds up [color table lookups](jit-gather.md#everyday-workloads). Pixel channel rearrangement took 14–41% less time and P3 to sRGB conversion took 15–18% less. A full 12 MP JPEG draw improved by about 1%. The [12-image export](jit-gather.md#retest-with-the-build-237-defaults) took 2.7% less time and the illustrated PDF took 7.2% less. Tested pixels matched.
-- **Capture One and Core ML.** henge-ngx Helper’s optional [Machine Learning on the GPU](https://github.com/hartlco/henge-ngx/commit/4d659c57c91c542a62fbd20149e70fa9879549e0) lets compatible Core ML models use the iPad GPU through Metal. In a separate lab test, a synthetic model went from 62 ms to 13 ms with GPU access, but took 91 ms when restricted to the CPU. The switch defaults to off and requires a guest restart. Capture One Enhanced Denoise motivated the change. Its speedup remains unmeasured.
+- **Core ML on the GPU.** henge-ngx Helper’s optional [Machine Learning on the GPU](https://github.com/hartlco/henge-ngx/commit/4d659c57c91c542a62fbd20149e70fa9879549e0) lets compatible Core ML models use the iPad GPU through Metal. In a separate lab test, a synthetic model went from 62 ms to 13 ms with GPU access, but took 91 ms when restricted to the CPU. The switch defaults to off and requires a guest restart. No real application has been measured yet.
 
-For video, supported iPads can [decode H.264, HEVC, VP9 and AV1](https://github.com/hartlco/henge-ngx/commit/6f0cc54106fb973026a7fbf76ba87807b9bd4f3f) and [encode H.264 and HEVC](native-video-encoding.md) in hardware through VideoToolbox.
+For video, supported iPads can [decode H.264, HEVC, VP9 and AV1](https://github.com/hartlco/henge-ngx/commit/6f0cc54106fb973026a7fbf76ba87807b9bd4f3f) and [encode H.264 and HEVC](../native-video-encoding.md) in hardware through VideoToolbox.
 
 <details>
 <summary>Measurements and checks</summary>
 
-[Per-run measurements](performance-vs-0.3.csv) · [Test workloads](../tests/bench_daily.m)
+[Per-run measurements](performance-vs-0.3.csv) · [Test workloads](../../tests/bench_daily.m)
 
 We ran `hengevm --phone` on the Mac with each version’s iPad tuning defaults and a fixed 768 MiB JIT cache. Each boot used a macOS 15.6.1 clone, 4 virtual CPUs, 4 GiB RAM and 1920 × 1320 at 60 Hz. Startup includes a 20-second login script delay. Each build ran first twice per four pairs. After one warm-up per window, we took the median of three external or five internal trials per boot, then the median across boots. Percentages use unrounded times.
 
@@ -64,6 +64,6 @@ Compare builds within each column. The SSD test moved the first clone write outs
 
 Fork-only external cache checks used two boots per setting and reused one baseline (`p4-fork`). The temporary-write experiment added `F_NODIRECT` to the root disk’s `F_NOCACHE` writes. Three SSD rounds rotated that variant, the defaults and cached reads with iPad scheduling enabled. We sampled resident file pages at the end of each run. Energy uses the host’s process estimate over each batch, including checks between trials. Input trials used both orders in one boot after the same idle period.
 
-Archives, JPEGs and PDF renders matched. One of eight WebKit checks in the external matched-cache round differed. Forcing a visible scroll bar reproduced the alternate pixels exactly. It reduced the page width from 900 to 885 pixels and moved the centered article by 7.5 pixels. The [updated benchmark](../tests/bench_daily.m#L249-L254) anchors the article at 60 pixels. All four reference images now match in both scroll bar modes. We left the original result unranked.
+Archives, JPEGs and PDF renders matched. One of eight WebKit checks in the external matched-cache round differed. Forcing a visible scroll bar reproduced the alternate pixels exactly. It reduced the page width from 900 to 885 pixels and moved the centered article by 7.5 pixels. The [updated benchmark](../../tests/bench_daily.m#L249-L254) anchors the article at 60 pixels. All four reference images now match in both scroll bar modes. We left the original result unranked.
 
 </details>

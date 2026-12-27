@@ -63,7 +63,7 @@ static int prefault_pending;
 static int net_on;
 static int dt_fixup_on, dt_fixup_pending;
 
-/* HV_SIP (docs/sip-off.md): the kernel's live csr_config — what csr_check consults, and so what csrutil, launchd
+/* HV_SIP (docs/research/sip-off.md): the kernel's live csr_config — what csr_check consults, and so what csrutil, launchd
    and everything else go by. It is enforced on every poll, so the boot-time read in csr_bootstrap, which a
    device-tree write has been seen to lose to, is not depended on.
 
@@ -496,7 +496,7 @@ static int create_mac(const HvVmConfig *c, char *err, size_t errlen) {
     dt_fixup_pending = dt_fixup_on;
     const char *sv = getenv("HV_SIP");
     /* HV_SIP_NO_LIVE (lab): set the value in the boot tree only (with HV_SIP_DT=1), leaving the kernel's live
-       csr_config alone, so a boot shows which value the boot path delivered. See docs/sip-off.md. */
+       csr_config alone, so a boot shows which value the boot path delivered. See docs/research/sip-off.md. */
     csr_want = sv && *sv && !getenv("HV_SIP_NO_LIVE");
     csr_value = csr_want ? ((uint32_t)strtoull(sv, NULL, 0) & ~0x10u) : 0; /* the kernel strips AppleInternal */
     csr_va = csr_pa = csr_pa_vbar = 0;

@@ -254,7 +254,7 @@ What was left out, and why:
   for the reports it collects.
 
 Lab check (2026-12-11, 24G90, `HV_SIP=0x6f`, four boots of one clone of the
-lab desktop; `build/ipad-efficiency/bg2/fourboot.py`, `share-t/run.sh`):
+lab desktop):
 
 - **Boot 1.** Reduce Background Work's script and the Malware Scans script, as
   the Helper builds them, printed `henge-ok` for all 13 groups in 3 s. All 50
@@ -276,10 +276,10 @@ One oddity: a process named `softwareupdated` stays running while the
 `com.apple.softwareupdated` job is disabled and unloaded. It was also there
 before this round.
 
-A/B (2026-12-11, `build/ipad-efficiency/bg2/bg.py`, the issue #11 harness):
+A/B (2026-12-11, with the harness from issue #11):
 
 - **Setup.** 24G90 with `HV_SIP=0x6f`, on battery, on the iPad graphics path
-  with the iPad's core steering. Two base disks (`prep.py`) both started from
+  with the iPad's core steering. Two base disks both started from
   the lab desktop:
   - `first`: only the first round off;
   - `all`: Reduce Background Work as of this round.
@@ -331,15 +331,14 @@ N` (`hv_net_internet` in `host/net_slirp.c`).
   iPad app can't send them without the multicast entitlement.
 The native `hengevm` prints the totals at exit.
 
-Lab (2026-12-11, 24G90, `HV_SIP=0x6f`, on battery, `--phone`;
-`build/ipad-efficiency/net19`):
+Lab (2026-12-11, 24G90, `HV_SIP=0x6f`, on battery, `--phone`):
 - **Base.** The issue #17 `all` disk (Reduce Background Work as of build 212).
 - **Capture.**
   - In the guest: `tcpdump -i pktap,en0 -k NPD`, which tags each packet with
     the process that sent it or got it.
   - On the host: `HV_NET_LOG=1`, with time stamps.
-- **Windows.** The 10 minutes after login and an idle hour (`net.py`, `an.py`).
-  The checks (`verify.py`, `share-v/run.sh`) turn the groups off, restart,
+- **Windows.** The 10 minutes after login and an idle hour.
+  The checks turn the groups off, restart,
   capture the 10 minutes after login, run the app checks, and restore.
 - **Radio wakes.** Frames to or from the internet, and DNS queries, after 2 s
   without one.
@@ -442,7 +441,7 @@ What it is worth: the radio cost was never large.
   off and on. It can't resolve this: one battery percent is about 0.3 Wh,
   roughly 600 mW over 30 minutes.
 
-Lab check of what shipped (`verify.py v3`, `safari.py s2`):
+Lab check of what shipped:
 - **Off.** One script, 2 s, `henge-ok` for both groups. All 6 jobs were
   disabled and unloaded, and they were still off after the restart. None of
   the four looping daemons used any CPU.
@@ -450,8 +449,8 @@ Lab check of what shipped (`verify.py v3`, `safari.py s2`):
   - The App Store opened.
   - Safari downloaded and unpacked a GitHub zip once Allow was clicked on its
     "Do you want to allow downloads on …?" prompt. Safari asks that for a
-    site's first download with the groups on as well (`safari.py s1`).
-  - With push and iCloud off as well (`verify.py v2`), `curl` downloaded a
+    site's first download with the groups on as well.
+  - With push and iCloud off as well, `curl` downloaded a
     file and the shared folder read back 3 MB both ways, over virtio-fs and
     WebDAV.
 - **Restore.** 2 s; all 6 jobs were enabled and loaded again.
@@ -479,6 +478,6 @@ make build/test_dt_fixup && build/test_dt_fixup
 its own `csr_config`, and that a damaged function or a low target is refused.
 
 The device-tree cases cover the `lp-stng` takeover (the name changes, the value
-changes, the count and neighbours do not), the in-place update of an existing
+changes, the count and neighbors do not), the in-place update of an existing
 `lp-sip0`, the refusals (no slot, wrong sizes, no `asmb`), the per-poll
 enforcement after a restored slot, and the `boot_args` scan path.

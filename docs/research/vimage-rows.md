@@ -72,7 +72,7 @@ transform.
 
 ## How much batching saves when the caller owns the image
 
-The separate [benchmark](../tests/bench_vimage_rows.c) gives one converter
+The separate [benchmark](../../tests/bench_vimage_rows.c) gives one converter
 all the pixels of a generated 1,536 × 1,024 image. For each layout it
 compares 1,024 single-row calls with 64 calls of 16 rows, 64 calls with
 an explicit row-by-row copy into a strip, and one full-frame call.

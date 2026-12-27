@@ -124,17 +124,15 @@ from 122.5 to 100.7 ms. The median 32 KiB batch fell from 3.11 to 2.26 ms.
 Both guest versions matched the expected contents, lengths, error behavior
 and checksums.
 
-### Capture One
+### RAW previews
 
-On the M5, the first build was enabled during Capture One launch and a
-pass through ten DNGs at 100% zoom. The automation checked each selection
-and restored the initial photo and zoom. The native-call counters recorded
+On the M5, the first build was enabled while Capture One launched and
+stepped through ten DNGs at 100% zoom. The native-call counters recorded
 **zero** entries during the pass. A 36-second stack sample at 20 ms intervals
 caught a vImage conversion and lookup table, with only one sample per
 frame. That is insufficient to identify a bottleneck. A sample can miss
 short calls and cannot count invocations. There is no evidence here of a
-preview speedup. No photos were exported. Zen was absent from the tested
-guest application folders. Export and browser profiles remain open.
+preview speedup. Photo export and web browsing were not measured.
 
 ### Fixed work on the M5 iPad Pro
 

@@ -43,7 +43,7 @@ respectively exceeded 512 pixels. Quick Look behaved differently, with
 5,130 small rows and 12 larger images. In a separate Capture One run on
 the iPad, the process made 11,258 non-query calls during launch and 4,506
 in the interval covering 20 preview switches and closing the app. All were
-single rows of at most 512 pixels. The selected photo and zoom were restored.
+single rows of at most 512 pixels.
 
 The [counters for both passes](vimage-convert.csv) separate activity by
 guest process. This matters when desktop services run at the same time.

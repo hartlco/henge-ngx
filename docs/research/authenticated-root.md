@@ -15,7 +15,7 @@ The answers, from the lab on 24G90:
   clean shutdown. The firmware does not use the store's `boot-args` for the
   kernel's command line either — a host-written `boot-args=debug=0x144` was
   visible to the guest's `nvram`, and `kern.bootargs` stayed empty.
-  `csr-active-config` is neither exposed nor honoured.
+  `csr-active-config` is neither exposed nor honored.
 - **The boot tree is the boot-time route.** XNU's `csr_bootstrap` reads
   `/chosen/asmb "lp-sip0"` for the configuration, and synthesizes
   `CSR_ALLOW_UNAUTHENTICATED_ROOT` (0x800) from **`lp-sip1`**, a u32 bool.
@@ -40,8 +40,7 @@ The aux image (after the 16 KB header) has two 512 KB NVRAM banks at
 sections, a generation, then a `"common"` and a `"system"` section. Each
 section is a 16-byte header and `key=value\0` entries; NUL and 0xFF runs are
 escaped as `FF <count>`. The active bank is the one with the higher
-generation. `build/ipad-efficiency/sip31/nvram.py` is the lab's reader/editor
-(it follows asahi-nvram's v1v2 format).
+generation. The lab's reader/editor follows asahi-nvram's v1v2 format.
 
 The guest has an `AppleVirtIONVRAM` device and an `IODTNVRAM` stack; it reads
 the store. A host edit adding `boot-args=debug=0x144` and
@@ -169,13 +168,9 @@ SIP on.
 - Boot-time SIP, no live write: `HV_SIP=0x800 HV_SIP_DT=1 HV_SIP_NO_LIVE=1`
   on the native lab engine. `HV_SIP_DUMP=1` prints the held tree's `asmb`
   once (`sipdump` in the input file does the same on demand).
-- The nvram editor: `python3 build/ipad-efficiency/sip31/nvram.py dump AUX`;
-  `... set AUX boot-args=... csr-active-config=0x800` (the latter is not
-  honoured by the firmware; kept for the record).
-- The lab runs are `build/ipad-efficiency/sip31/run.py` (a clone per run,
-  `DV_SIP`/`HV_SIP*` in the environment) and the `share-*` scripts; the
-  successful sequence is `share-root6` (Terminal, `HV_INPUT_FILE` typing)
-  followed by `share-check`.
+- The NVRAM editor and the scripts that drove each run aren't in this
+  repository. Every run booted a fresh clone with `HV_SIP*` in the environment
+  and typed the guest commands through `HV_INPUT_FILE`.
 
 ## Risk
 

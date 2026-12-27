@@ -27,14 +27,14 @@ macOS version or program counter.
 
 ## Small archives and isolated streams
 
-The [stream client](../tests/bench_zstream.c) processes 2 MiB of
+The [stream client](../../tests/bench_zstream.c) processes 2 MiB of
 generated log records with raw deflate and a 2 MiB raster with zlib
 framing. Input and output buffers advance in 32 KiB chunks. Each trial
 warms up once and times five compression and decompression runs per
 fixture, including stream setup and teardown. It checks every round
 trip and the harness compares compressed sizes and SHA-256 digests.
 
-The [guest script](../tests/bench_zstream.sh) also times creating and
+The [guest script](../../tests/bench_zstream.sh) also times creating and
 expanding a ZIP with ditto. The folder contains 12 JPEGs, a PDF, text
 and 40,000 generated index records. The script compares the contents
 recursively and checks 18 PDF pixel hashes after every trial. All
@@ -97,7 +97,7 @@ the Mac, add `HV_LOAD_FORWARD=0` on a separate line in **Files → On My
 iPad → henge-ngx → henge-env.txt**, then start the Mac again. Remove the
 line and restart to restore the default. The Mac CLI remains opt-in.
 
-* The [translator](../core/translate.c) looks for an ungrouped
+* The [translator](../../core/translate.c) looks for an ungrouped
   integer load into x6, x7 or x15 in an ordinary user block. It
   excludes writeback, vector, pair, atomic and forced slow accesses.
   The next instruction must explicitly read the register and be
@@ -105,7 +105,7 @@ line and restart to restore the default. The Mac CLI remains opt-in.
 * A TLB refill retries the load. A full memory helper that returns
   to the next instruction reloads the result from the CPU state.
   The guest's canonical register value stays up to date in all cases.
-* The [memory tests](../tests/test_mem.c) compare both settings
+* The [memory tests](../../tests/test_mem.c) compare both settings
   against hardware, including signed loads, an overwritten base, an
   index used as the result, and a load across pages. They check the
   translated fast path shrinks and the split load reaches the helper.

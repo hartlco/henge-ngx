@@ -27,7 +27,7 @@ first instructions, so the string has to be in iBoot's structure before the
 kernel starts, or in that copy before anything parses it.
 
 `host/dt_fixup.c` already watches guest RAM for the tree `boot_args` names.
-The same scan now recognises the structure itself and appends
+The same scan now recognizes the structure itself and appends
 `HV_BOOTARGS`'s value to its command line, whole arguments only (so an
 existing `-v` or `debug=0x144` keeps its place and is not appended again).
 Once a structure is found, the scan also looks through the kernel's data
@@ -35,7 +35,7 @@ range — `physBase` to `topOfKernelData` — for the copy, by its
 `DeviceTreeP`/length pair, and patches that too. The write is re-applied
 every poll until the GPU draws, so an iBoot rewrite loses.
 
-Lab, 2026-12-11, 24G90 (`build/ipad-efficiency/amfi/`):
+Lab, 2026-12-11, 24G90:
 
 ```
 hengevm: device tree: watching for the guest's tree (name "-", model "-", boot args appended)
@@ -120,7 +120,7 @@ left for it to remove.
 
 ## A/B
 
-Setup (`build/ipad-efficiency/amfi/run.py`, `share-ab/run.sh`): native lab
+Setup: native lab
 (`build/hengevm --phone`), 24G90, SIP off (`HV_SIP=0x6f`), 4 GB and 4 CPUs,
 the issue #17 base disk with the background services off and the full
 Discord 0.0.427 (520 MB) in `/Applications`. Every run cloned the base disk

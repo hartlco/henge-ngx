@@ -5,17 +5,17 @@ JIT instead of hardware virtualization, so the same engine can run on iOS, where
 apps have no hypervisor access. The engine is built and tested on the Mac
 (`build/hengevm`) and linked into the iPhone app (`make ios-lib`).
 
-[Measuring iPad efficiency](ipad-efficiency.md) covers repeatable desktop and
+[Measuring iPad efficiency](research/ipad-efficiency.md) covers repeatable desktop and
 battery tests and the results of earlier scheduling, graphics and I/O experiments.
 
 The guest's terminal power requests and iOS session cleanup are described in
 [Guest shutdown](guest-shutdown.md). The lab's SIP-off boots, where the engine
 finds and holds the kernel's live `csr_config`, are described in
-[Boots with SIP disabled](sip-off.md). The lab's boot-args write, and whether
+[Boots with SIP disabled](research/sip-off.md). The lab's boot-args write, and whether
 `amfi_get_out_of_my_way=1` turns AMFI's page-in checks off, are in
-[Boot args, and AMFI off](amfi-off.md); the boot-time SIP write and the
+[Boot args, and AMFI off](research/amfi-off.md); the boot-time SIP write and the
 authenticated-root experiment are in
-[Boot-time SIP and the authenticated root](authenticated-root.md).
+[Boot-time SIP and the authenticated root](research/authenticated-root.md).
 
 ## Layout
 
@@ -98,7 +98,7 @@ measures that specific worst case and should be reported separately.
 
 ### Native library calls
 
-The [native call bridge](native-library-calls.md) recognizes two verified
+The [native call bridge](research/native-library-calls.md) recognizes two verified
 macOS zlib entry pages during translation. Eligible `uncompress` calls with
 input and output buffers up to 32 KiB use the host's zlib by default.
 The block still contains the original guest instructions for every
@@ -129,7 +129,7 @@ off.
 
 The machine follows the memory map and devices of QEMU's open-source `vmapple`
 machine (hw/vmapple in QEMU, GPL-2.0-or-later). That code is the reference for
-device behaviour, and `devices/aes.c` takes its command and register layout from
+device behavior, and `devices/aes.c` takes its command and register layout from
 it. Nothing here comes from Virtualization.framework.
 
 ## Graphics
@@ -179,7 +179,7 @@ The tree is Apple's ADT — no FDT magic: nodes of property and child counts, pr
 of a 32-byte name, a size and a value (m1n1's adt.py documents it). The fixup rewrites
 `product-name` and `model` by property name, leaving `compatible` (driver matching)
 alone. The model identifier is opt-in: the app snaps it to the newest iPhone the guest
-macOS recognises, same variant, so the About artwork follows (`DeviceIdentity.swift`);
+macOS recognizes, same variant, so the About artwork follows (`DeviceIdentity.swift`);
 macOS keys some hardware decisions off `hw.model`.
 
 ## Sharing
