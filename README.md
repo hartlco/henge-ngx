@@ -36,7 +36,8 @@ hypervisor, so the Mac's code runs through a just-in-time (JIT) translator.
 [How it works](docs/architecture.md) covers the design.
 
 This is a fork of [Leviidev's Henge](https://github.com/Leviidev/Henge),
-optimized for iPad and tested on an M5 iPad Pro with a Magic Keyboard.
+optimized for iPad and tested on an M5 iPad Pro with a Magic Keyboard. I test
+mainly on macOS Sequoia, which I use every day. Other macOS versions get less testing.
 
 > [!IMPORTANT]
 > **No prebuilt app is available.** You need a Mac with Xcode to
