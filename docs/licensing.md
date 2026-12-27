@@ -4,7 +4,7 @@ henge-ngx is GPL-2.0-or-later ([LICENSE](../LICENSE)). The shipped binary is a c
 GPL work because usbmuxd and code from Husk are compiled into it, so it cannot go on
 the App Store.
 
-| Code | Licence | Where |
+| Code | License | Where |
 | --- | --- | --- |
 | henge-ngx | GPL-2.0-or-later | `core/`, `devices/`, `host/`, `ios/`, `tools/` |
 | Code from Husk | GPL-2.0-or-later | `ios/Henge/JIT/`, `HengeLog.swift`, `Native/henge-ios-jit.*`, `henge-brk.S`, `HengeJITHelper/` |
@@ -29,7 +29,7 @@ GPL-2.0-or-later allows.
 
 ## Not covered
 
-These are Apple's, and none of the licences above apply to them:
+These are Apple's, and none of the licenses above apply to them:
 
 - **macOS**, which henge-ngx downloads from Apple when you install it.
 - **The boot ROM**, `AVPBooter.vmapple2.bin`. henge-ngx fetches it on the device, from Apple's

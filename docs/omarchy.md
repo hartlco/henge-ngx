@@ -1,15 +1,7 @@
 # Omarchy on iPad
 
-## Updating henge-ngx
-
-Starting with build 254, **Machines** offers **macOS** and **Omarchy**.
-If you need files from a standalone Arch Linux installation, copy them to
-**Shared** before updating. henge-ngx leaves its old disk and unfinished downloads
-in place. You can no longer boot that disk or import its installer in henge-ngx.
-
-Save your work, shut down the running guest and update henge-ngx in place. Your
-existing Omarchy disk and settings carry over without a new download. A
-paused Mac stays saved. Only one guest runs at a time.
+Omarchy is an optional Linux desktop for iPad, with its own disk and settings.
+You need a build of henge-ngx that [includes it](building.md#4-include-omarchy-optional).
 
 ## First start
 
@@ -87,6 +79,16 @@ iPad Storage** before large installs.
 If you use a custom device tree, run `sudo resize2fs /dev/vda` once instead.
 Earlier versions of henge-ngx don't start a disk that has been extended.
 
+## Updating henge-ngx
+
+Save your work, shut down the running guest and update henge-ngx in place. Your
+existing Omarchy disk and settings carry over without a new download. A
+paused Mac stays saved. Only one guest runs at a time.
+
+Earlier builds offered a standalone Arch Linux guest. Copy files you need from it
+to **Shared** before you update. henge-ngx leaves its disk in place but can no
+longer boot it or import its installer.
+
 ## Updating Omarchy
 
 Run `omarchy update` in a terminal. On 4.6.1 the menu can say there is
@@ -94,8 +96,8 @@ no update even when the command finds one. Check the installed version with
 `omarchy-version`. The app's installer version applies to new machines.
 Updating an existing machine uses the stable ARM64 packages inside Linux.
 
-If you already updated to 4.6.3, shut down Omarchy and start it again in
-build 272 or later. The boot overlay restores Henge's changes for rotation,
+If you already updated to 4.6.3, shut down Omarchy, update henge-ngx
+and start it again. The boot overlay restores Henge's changes for rotation,
 wallpapers, notifications and Firefox shortcuts. You can keep your disk.
 Run `henge-check` to check the desktop and GPU. A future upgrade that changes
 the compositor libraries may still require an [updated image or Henge build](https://github.com/hartlco/henge-omarchy#updating-an-existing-guest).

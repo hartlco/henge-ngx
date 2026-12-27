@@ -1,6 +1,9 @@
 # henge-ngx for iOS
 
-The henge-ngx app on HengeVM's engine. Build: `ios/scripts/package_ipa.sh` (writes
+The henge-ngx app on HengeVM's engine. The [build guide](../docs/building.md) covers
+the full setup. These notes describe how the app uses the engine.
+
+Package: `ios/scripts/package_ipa.sh` (writes
 `~/Desktop/henge-ngx.ipa`; `--trollstore` writes `henge-ngx.tipa`, for TrollStore and
 TrollStore Lite, without the entitlements TrollStore bans). Needs Xcode 27 or later, xcodegen,
 and the prebuilt pieces
@@ -56,13 +59,13 @@ the display and graphics drivers, shared files and video.
   transport-dependent latency. Run `make test-display-routing`
   for routing lifecycle checks; `ios/scripts/check_display.sh` also compiles all
   app Swift sources and the iOS/macOS renderer without linking external libraries.
-  USB-C video is user-confirmed on an iPhone 17 Pro running iOS 27 with
-  development build 0.1/2; activation is automatic during a Mac session. The
+  USB-C video was tested on an iPhone 17 Pro running iOS 27; activation is
+  automatic during a Mac session. The
   iOS 17–26 path compiles and its plan is tested, but has not run on hardware yet.
-  Remaining acceptance checks: connect before/during boot, unplug/replug with an
+  Not yet verified: connect before/during boot, unplug/replug with an
   idle desktop, rotate the phone, use keyboard/mouse through the dock, and end
-  the session while connected. These individual lifecycle cases, other devices
-  and AirPlay have not been separately verified.
+  the session while connected. Other devices
+  and AirPlay have not been tested either.
 - **Sharing** (`Henge/Sharing.swift`, `host/share.c`,
   [docs/architecture.md](../docs/architecture.md)): the Shared folder in Files and
   the clipboard. The Mac's clipboard follows along; going the other way uses the

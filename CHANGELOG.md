@@ -1,35 +1,33 @@
 # Changelog
 
-henge-ngx collects the fixes from the community forks of [Leviidev/Henge](https://github.com/Leviidev/Henge)
-into one build, with a few additions, aimed above all at iPad (tested hardware: iPad Pro M4).
-Every change keeps its original author in the git history.
+Changes in henge-ngx, a fork of [Leviidev/Henge](https://github.com/Leviidev/Henge).
+Entries link to the contributors whose work they include. The git history keeps
+every original author.
 
 ## Unreleased
 
 ### Performance
 - **Hot loops** is on by default for new and existing installations with no
   saved preference. It speeds up some ARM64 loops, including RGB conversion.
-  Henge keeps a saved Off setting. To opt out, turn it off under
+  A saved Off setting stays off. To opt out, turn it off under
   **Settings → Performance** and shut down and restart the virtual Mac.
 
 ### Shared folders
 - On supported macOS Sequoia guests, **My Shared Files** now reports the
   original file creation date, including for folders added through
   **Share a Folder from Files**. Mac apps can also set a creation date
-  on writable copies. Photos retain their embedded capture dates.
-- Removed the separate photo import command from build 273. Use the same
-  shared folder for photos as for other files.
+  on writable copies.
 
 ### Omarchy
 - Omarchy updates require 10 GiB free. On the next start, henge-ngx expands
   the original 8 GiB disk to 64 GiB in place, even when full. The disk stays
   sparse and returns large unused regions to the device at startup.
 - New Omarchy installations start on 4.6.3.
-- Henge now reapplies its display and Firefox shortcut fixes at boot and
+- henge-ngx now reapplies its display and Firefox shortcut fixes at boot and
   after compatible Omarchy updates. Existing 4.6.3 installations get the
   fixes on the next boot without reinstalling Linux.
 
-## 0.4.0 (264)
+## 0.4.0 (2026-12-23)
 
 ### iPad display and scrolling
 - **Retina** aligns the full-screen Mac desktop with the iPad's native pixels.
@@ -54,7 +52,7 @@ Every change keeps its original author in the git history.
 - henge-ngx now uses the host's zlib for verified macOS `uncompress` calls
   with input and output buffers up to 32 KiB. Other calls keep using the
   guest implementation. Set `HV_NATIVE_CALLS=0` to disable the bridge.
-  See the [measurements and supported versions](docs/native-library-calls.md).
+  See the [measurements and supported versions](docs/research/native-library-calls.md).
 
 ### Session recovery
 - A failed resume keeps the saved Mac available for Retry. Only a confirmed
@@ -77,7 +75,7 @@ Every change keeps its original author in the git history.
 - Settings > Sleep lets the screen lock while the Mac is asleep. The session shows
   when it is saving and warns if the sleeping Mac is only in memory.
 
-## 0.3.0 (101)
+## 0.3.0 (2026-11-10)
 
 ### The screen is a Magic Trackpad 2
 - The session's trackpad is no longer a relative mouse: the engine presents it to the Mac as
@@ -94,19 +92,17 @@ Every change keeps its original author in the git history.
   it always runs a frame stream, which the capture interaction needs, so the camera stays on).
 - The session controls are now shown with a four-finger tap, leaving three fingers free for
   the Mac's own gestures.
-- `devices/xhci.c` generalises the xHCI host to two USB devices (the keyboard and the
+- `devices/xhci.c` generalizes the xHCI host to two USB devices (the keyboard and the
   trackpad). The report format follows the Linux kernel's `hid-magicmouse` MT2 support and
   VoodooInput's Magic Trackpad II emulation.
 
-## 0.2.0 (100)
+## 0.2.0 (2026-11-07)
 
-Based on upstream `main` at b744a78.
-
-### Display colour
+### Display color
 - macOS no longer looks pale: the half-float display surface is shown as WindowServer wrote it
-  instead of being sRGB-encoded a second time. Colour probe for diagnosis (`HV_COLOR_PROBE`).
+  instead of being sRGB-encoded a second time. Color probe for diagnosis (`HV_COLOR_PROBE`).
   — [hungbenjamin402](https://github.com/hungbenjamin402/Henge)
-- Colour matching for the iPad's P3 panel (the Mac's frames are tagged sRGB), with live
+- Color matching for the iPad's P3 panel (the Mac's frames are tagged sRGB), with live
   *Color matching*, *Linear color conversion* and *Brightness* controls in the session's Details.
   — [sonnx0868](https://github.com/sonnx0868/Henge)
 
@@ -142,7 +138,7 @@ Based on upstream `main` at b744a78.
   SoC name) and its name (a boot-time fixup of the firmware's Apple ADT device tree,
   `host/dt_fixup.c`; nothing on disk is patched). A second toggle also reports a model
   identifier so the guest shows a matching icon: the real one when the guest macOS
-  knows it, else the newest equivalent it recognises — an iPhone 18 Pro Max on Sequoia
+  knows it, else the newest equivalent it recognizes — an iPhone 18 Pro Max on Sequoia
   reports iPhone17,2 (the 16 Pro Max) while the name stays "iPhone 18 Pro Max"
   (`DeviceIdentity.swift`, `make test-identity`).
   CLI: `--soc-name`, `--product-name`, `--model-id`, `--serial`, `--model`.
@@ -156,16 +152,3 @@ Based on upstream `main` at b744a78.
 - **Hide the session controls**: a button left of Keyboard hides the bar over the Mac; a
   four-finger tap brings it back (a hint says so the first three times). iPadOS's own
   three-finger undo/copy/paste bar is turned off inside the session so it doesn't interfere.
-- Merges kept the Xcode 27 build: the built-in StikJIT helper and the Liquid Glass icon stay
-  (the m4 fork's Xcode 16 changes, which remove them, are left out).
-- Display name back to *Henge*; version 0.2.0 (100) so sideloading stores treat it as an update.
-
-### Not included
-- `HV_GROUPS` (grouped memory accesses): upstream measured it no faster and it fills the JIT
-  region sooner.
-
-## Building
-
-As upstream (see README): Xcode 27, `xcodegen`, `meson`, `rustup` with `aarch64-apple-ios`,
-and a built [Husk](https://github.com/Leviidev/Husk) at `~/Documents/Coding/Husk`. Only Husk's
-`build_ios.sh libffi glib libslirp` and `build_rppairing_ios.sh` are needed for Henge.
