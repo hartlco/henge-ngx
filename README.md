@@ -162,9 +162,10 @@ changes the engine. For performance changes, follow
 
 ## License
 
-henge-ngx is licensed under [GPL-2.0-or-later](LICENSE). The app includes code
-under other licenses, and as a combined GPL work it can't go on the App Store.
-See [Licensing](docs/licensing.md).
+The source code is licensed under [GPL-2.0-or-later](LICENSE). The app combines it
+with code under other licenses, so the app as a whole is covered by GPL-3.0 and
+can't go on the App Store. **Settings → Licenses** in the app shows every license
+text. See [Licensing](docs/licensing.md) for details.
 
 macOS and the Mac's boot ROM belong to Apple and aren't part of this repository.
 The app downloads both from Apple during installation. You're responsible for

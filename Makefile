@@ -563,6 +563,16 @@ test-identity: $(B)/test_device_identity
 	$(B)/test_device_identity
 .PHONY: test-identity
 
+# Settings → Licenses: every entry's text is in the app, and every vendored library has an entry.
+$(B)/test_licenses: ios/Henge/LicenseCatalog.swift tests/test_licenses.swift | $(B)
+	xcrun --sdk macosx swiftc -parse-as-library $^ -o $@
+
+test-licenses: $(B)/test_licenses
+	rm -rf $(B)/licenses.app && mkdir -p $(B)/licenses.app
+	bash ios/scripts/bundle_licenses.sh $(B)/licenses.app
+	$(B)/test_licenses $(B)/licenses.app .
+.PHONY: test-licenses
+
 # Physical keyboard shortcut mapping and focus-loss cleanup, without an iOS device.
 $(B)/test_hardware_shortcuts: ios/Henge/HardwareShortcutMapper.swift tests/test_hardware_shortcuts.swift | $(B)
 	xcrun --sdk macosx swiftc $^ -o $@

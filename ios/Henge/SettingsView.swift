@@ -30,7 +30,7 @@ struct TailscaleSettings: View {
 }
 
 struct SettingsView: View {
-    private enum Page: Hashable { case keyboard }
+    private enum Page: Hashable { case keyboard, licenses }
 
     @ObservedObject private var jit = JITCoordinator.shared
     @AppStorage(JITCoordinator.autoEnableKey) private var jitAtLaunch = false
@@ -55,6 +55,15 @@ struct SettingsView: View {
     @AppStorage(GuestSleep.batteryKey) private var batteryMinutes = GuestSleep.defaultMinutes
     @AppStorage(GuestSleep.pluggedKey) private var pluggedMinutes = 0
     @AppStorage(GuestSleep.lockKey) private var displayLock = Device.isPad ? GuestSleep.DisplayLock.battery : .never
+
+    /// The version, the build and the commit it was made from, which is the source that belongs to it.
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info["CFBundleVersion"] as? String ?? "?"
+        let commit = info["HengeBuildCommit"] as? String
+        return "\(version) (\(build))" + (commit.map { ", commit \($0)" } ?? "")
+    }()
 
     /// The second footer paragraph: how you click, given the selected input mode.
     private var inputDescription: String {
@@ -235,6 +244,12 @@ struct SettingsView: View {
                     ShareLink(item: HengeLog.logFileURL) { Label("Share henge.log", systemImage: "square.and.arrow.up") }
                 }
                 .listRowBackground(Desk.card)
+                Section("About") {
+                    LabeledContent("Version", value: Self.version)
+                    Link("Source code", destination: URL(string: LicenseCatalog.source)!)
+                    NavigationLink("Licenses", value: Page.licenses)
+                }
+                .listRowBackground(Desk.card)
             }
             .scrollContentBackground(.hidden)
             .background(Desk.page)
@@ -242,8 +257,10 @@ struct SettingsView: View {
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .keyboard: KeyboardSettingsView()
+                case .licenses: LicensesView()
                 }
             }
+            .navigationDestination(for: LicenseCatalog.Entry.self) { LicenseDetailView(entry: $0) }
         }
     }
 }

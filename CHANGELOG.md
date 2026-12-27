@@ -27,6 +27,11 @@ every original author.
   after compatible Omarchy updates. Existing 4.6.3 installations get the
   fixes on the next boot without reinstalling Linux.
 
+### henge-ngx
+- **Settings → About** shows the version and the commit it was built from, and
+  links to the source code. **Licenses** lists the software in the app with
+  the full license texts.
+
 ## 0.4.0 (2026-12-23)
 
 ### iPad display and scrolling

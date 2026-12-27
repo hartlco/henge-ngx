@@ -41,6 +41,8 @@ targets:
         buildPhase: resources
         excludes:
           - "video-bench.bin"
+          # The license step below copies these to Licenses/.
+          - "legal/**"
       - path: ../tools/guest-audio-routing.sh
         buildPhase: resources
       # Icon Composer's document: the app icon, which iOS renders in Liquid Glass.
@@ -126,6 +128,10 @@ targets:
           ./tools/build_ios_restore.sh
         basedOnDependencyAnalysis: false
     postBuildScripts:
+      - name: Bundle the license texts
+        script: |
+          bash "$SRCROOT/scripts/bundle_licenses.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+        basedOnDependencyAnalysis: false
       - name: Bundle the Omarchy preview, installer manifest and display support
         script: |
           bash "$SRCROOT/../tools/omarchy/bundle.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
@@ -191,6 +197,6 @@ targets:
           - "$(inherited)"
           - "@executable_path/../../Frameworks"
     dependencies:
-      # StikJIT 1.9.0 (MPL-2.0, with idevice under MIT), unmodified; embedded by the app's Embed StikJIT.
+      # StikJIT 1.9.0 (MPL-2.0, with idevice under MIT); embedded by the app's Embed StikJIT.
       - framework: deps/StikJIT.xcframework
         embed: false
