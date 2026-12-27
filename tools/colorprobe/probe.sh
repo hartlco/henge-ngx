@@ -17,10 +17,11 @@
 #   probe.sh log             pull henge.log and keep only the colorprobe lines ($COLORPROBE_OUT/colorprobe.log)
 #   probe.sh summary [dir]   analyse the latest pull (tools/colorprobe/analyze.py)
 #   probe.sh status          is the phone reachable, is Henge running
-# Environment: HENGE_DEVICE (udid), HENGE_BUNDLE, COLORPROBE_OUT (where pulls go).
+# Environment: HENGE_DEVICE (udid, required; `xcrun devicectl list devices` shows it),
+# HENGE_BUNDLE (default com.henge.app), COLORPROBE_OUT (where pulls go).
 set -u
-DEV=${HENGE_DEVICE:-00008150-001A29A20A87801C}
-BID=${HENGE_BUNDLE:-com.hungbenjamin402.henge}
+DEV=${HENGE_DEVICE:-}
+BID=${HENGE_BUNDLE:-com.henge.app}
 OUT=${COLORPROBE_OUT:-$HOME/Library/Caches/henge-colorprobe}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REMOTE=Documents/colorprobe
@@ -37,6 +38,11 @@ env_json() { # $1 = capture-every seconds (optional)
 latest_pull() { ls -dt "$OUT"/pull-* 2>/dev/null | head -1; }
 
 cmd=${1:-help}; shift || true
+case "$cmd" in
+launch|watch|console|trigger|capture|pull|log|mode|follow|status)
+    [ -n "$DEV" ] || { echo "set HENGE_DEVICE to your device's UDID (xcrun devicectl list devices)" >&2; exit 2; }
+    ;;
+esac
 case "$cmd" in
 launch)
     dc process launch --device "$DEV" --terminate-existing --environment-variables "$(env_json "${1:-0}")" "$BID" 2>&1 | tail -2
@@ -113,6 +119,6 @@ status)
     echo "files on the phone:"; files "$REMOTE" | sed 's/^/  /'
     ;;
 *)
-    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac

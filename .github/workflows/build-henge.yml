@@ -1,6 +1,6 @@
 # .github/workflows/build-henge.yml
 #
-# Builds a Henge.ipa from your fork's main branch on a GitHub-hosted macOS
+# Builds henge-ngx.ipa from your fork's main branch on a GitHub-hosted macOS
 # runner, no Mac needed. Free on a PUBLIC repo: public repos get unlimited
 # minutes on hosted runners, including macOS. On a private repo, macOS minutes
 # bill at 10x, so the free tier's ~2000 min/month is only ~200 macOS minutes.
@@ -11,9 +11,9 @@
 # your certificate carries it, and Henge falls back to file-backed guest RAM
 # without it.
 
-name: Build Henge IPA
+name: Build henge-ngx IPA
 
-# Manual only (Actions tab > Build Henge IPA > Run workflow): pushes to main don't build an IPA.
+# Manual only (Actions tab > Build henge-ngx IPA > Run workflow): pushes to main don't build an IPA.
 on:
   workflow_dispatch: {}
 
@@ -46,6 +46,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Leviidev/Husk
+          ref: afe83d45b31194c4cc9f7b3db7ec2c757db8346e # as in docs/building.md
           path: Husk
 
       - name: Cache Husk's sources and prebuilt iOS pieces
@@ -89,6 +90,16 @@ jobs:
         working-directory: Henge
         run: zsh ios/scripts/fetch_deps.sh
 
+      # The stock StikJIT shortens JIT addresses above 0xfffffffff, which
+      # breaks JIT on iPads (ci/stikjit-high-address.patch).
+      - name: Replace StikJIT with the patched build
+        working-directory: Henge
+        run: |
+          set -euo pipefail
+          bash ci/build-stikjit.sh "$GITHUB_WORKSPACE/StikJIT"
+          rm -rf ios/deps/StikJIT.xcframework
+          ditto "$GITHUB_WORKSPACE/StikJIT/StikJIT.xcframework" ios/deps/StikJIT.xcframework
+
       - name: Build the restore stack (libirecovery, usbmuxd, idevicerestore)
         working-directory: Henge
         run: zsh tools/build_ios_restore.sh
@@ -97,24 +108,24 @@ jobs:
         working-directory: Henge
         run: make ios-lib
 
-      - name: Package Henge.ipa
+      - name: Package henge-ngx.ipa
         working-directory: Henge
         run: zsh ios/scripts/package_ipa.sh
 
-      - name: Upload Henge.ipa
+      - name: Upload henge-ngx.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: Henge-ipa-${{ github.sha }}
-          path: /Users/runner/Desktop/Henge.ipa
+          name: henge-ngx-ipa-${{ github.sha }}
+          path: /Users/runner/Desktop/henge-ngx.ipa
           if-no-files-found: error
 
-      - name: Package Henge.tipa
+      - name: Package henge-ngx.tipa
         working-directory: Henge
         run: zsh ios/scripts/package_ipa.sh --trollstore
 
-      - name: Upload Henge.tipa
+      - name: Upload henge-ngx.tipa
         uses: actions/upload-artifact@v4
         with:
-          name: Henge-tipa-${{ github.sha }}
-          path: /Users/runner/Desktop/Henge.tipa
+          name: henge-ngx-tipa-${{ github.sha }}
+          path: /Users/runner/Desktop/henge-ngx.tipa
           if-no-files-found: error

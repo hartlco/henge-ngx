@@ -1,6 +1,6 @@
 # Color probe
 
-Measures the display path stage by stage, so a color complaint is settled by numbers. Event and file reference: the header comment of `devices/pvg_colorprobe.h`. Commands: `tools/colorprobe/probe.sh help`.
+Measures the display path stage by stage, so a color complaint is settled by numbers. Event and file reference: the header comment of `devices/pvg_colorprobe.h`. Commands: `tools/colorprobe/probe.sh help`. Set `HENGE_DEVICE` to your device's UDID first, and `HENGE_BUNDLE` if you changed the bundle identifier.
 
 ## What is known
 
