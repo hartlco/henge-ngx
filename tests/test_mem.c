@@ -162,6 +162,42 @@ static int test_mmio(HvMachine *m) {
     return bad;
 }
 
+/* A 48-bit TTBR0 address may have bit 47 set. A compact site sign-extends
+   that bit, so the high alias needs the ordinary full-width fault record. */
+static int test_fault_pc(HvMachine *m) {
+    static HvCpu cpu;
+    const uint64_t va[] = {0x4000, 0x0000800000004000ull};
+    const uint64_t unmapped = 0x10000000;
+    const uint32_t program[] = {0xf9400020, 0x14000000}; /* ldr x0, [x1] / b . */
+    hv_flush_blocks(m);
+    memcpy(data, program, sizeof program);
+    pt_next = 0;
+    ttbr0_el0 = ttbr0 = pt_alloc();
+    map_ap = 3u << 6;
+    for (int i = 0; i < 2; i++) map_page(va[i], DATA_PA);
+    int failed = 0;
+    m->stats_interval = 1000000;
+    for (int i = 0; i < 2; i++) {
+        hv_cpu_reset(&cpu, m);
+        mmu_on_el0(&cpu);
+        cpu.spsel = 0;
+        cpu.pc = va[i];
+        cpu.x[1] = unmapped;
+        m->stop_pc = 0x400; /* synchronous exception from lower EL */
+        m->stop_pc2 = cpu.pc + 4;
+        uint64_t before = m->stats.compact_mem;
+        hv_run(&cpu);
+        int shared = m->stats.compact_mem != before;
+        int bad = cpu.pc != 0x400 || cpu.far_el1 != unmapped || (cpu.esr_el1 >> 26) != 0x24 ||
+                  cpu.elr_el1 != va[i] || shared != (!i && hv_compact_enabled(m) && !hv_knob[HV_K_PREDSTAT]);
+        printf("fault PC %016llx, ELR %016llx, shared=%d: %s\n", (unsigned long long)va[i],
+               (unsigned long long)cpu.elr_el1, shared, bad ? "FAIL" : "ok");
+        failed += bad;
+    }
+    m->stats_interval = 0;
+    return failed;
+}
+
 int main(void) {
     setenv("HV_GROUPS", "1", 0); /* grouped accesses are off by default: test them here */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -233,7 +269,8 @@ int main(void) {
     hv_machine_add_mmio(&m, 0x20000000, 0x1000, NULL, dev_read, dev_write, "test device");
     m.slow_mem = 0;
     failed += test_mmio(&m);
-    printf("%zu programs x 5 modes + mmio, %d failures, %llu chained exits\n", count, failed,
+    failed += test_fault_pc(&m);
+    printf("%zu programs x 5 modes + mmio + fault PCs, %d failures, %llu chained exits\n", count, failed,
            (unsigned long long)m.stats.chained);
     return failed != 0;
 }

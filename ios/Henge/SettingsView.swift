@@ -46,6 +46,7 @@ struct SettingsView: View {
     @AppStorage(EngineTuning.wfiSpinKey) private var wfiSpin = false
     @AppStorage(EngineTuning.superblocksKey) private var superblocks = true
     @AppStorage(EngineTuning.hotLoopsKey) private var hotLoops = EngineTuning.defaultHotLoops
+    @AppStorage(EngineTuning.compactJITKey) private var compactJIT = EngineTuning.defaultCompactJIT
     @AppStorage(EngineTuning.groupsKey) private var groups = true
     @AppStorage(JITBootstrap.codeCacheKey) private var codeCacheMB = JITBootstrap.defaultCodeCacheMB
     @AppStorage(EngineTuning.sipKey) private var sip = EngineTuning.SIPMode.standard
@@ -178,6 +179,10 @@ struct SettingsView: View {
                     Toggle("Grouped memory accesses", isOn: $groups)
                     Toggle("Superblocks (experimental)", isOn: $superblocks)
                     Toggle("Hot loops (experimental)", isOn: $hotLoops)
+                    Toggle(isOn: $compactJIT) {
+                        Text("Compact JIT (experimental)")
+                        Text("Fits more translated code in the cache. Shut down the guest and start it again to apply changes.")
+                    }
                     Picker("Code cache", selection: $codeCacheMB) {
                         Text("512 MB").tag(512)
                         Text("1 GB").tag(1024)

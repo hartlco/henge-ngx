@@ -23,13 +23,17 @@ extern void hv_helper_thunk(void);
 extern void hv_chain_thunk(void);
 extern void hv_ijc_thunk(void);
 extern void hv_xjump_thunk(void);
+extern void hv_slow_thunk(void);
+extern void hv_exit_thunk(void);
+extern void hv_ijc_miss_thunk(void);
+extern void hv_ret_miss_thunk(void);
 extern void hv_xjump_call_thunk(void);
 
 static int init_rest(HvMachine *m);
 
 int hv_knob[HV_K_COUNT];
 int hv_xjump_call;
-static const char *const hv_knob_names[HV_K_COUNT] = {"HV_NO_RAS", "HV_SUPERBLOCKS", "HV_GROUPS", "HV_WFI_SPIN", "HV_FLUSH", "HV_K1", "HV_K2", "HV_K3", "HV_TLBT", "HV_JIT_CAP", "HV_RECHECK", "HV_SYNC_WAIT", "HV_SWITCH_FLUSH", "HV_RANGE_DROP", "HV_MOVIMM", "HV_PREDSTAT", "HV_WALK_LOG", "HV_HOIST_CHECK", "HV_IJC_PAGES", "HV_DNS_PROXY", "HV_JIT_SEGMENTS", "HV_TLB_FLUSH_ALL", "HV_STREAM_LOOPS", "HV_NATIVE_CALLS", "HV_PROFILE_VIMAGE", "HV_JIT_GATHER", "HV_JIT_REFILL", "HV_INDEXED_STREAMS", "HV_LOAD_FORWARD", "HV_DISPLAY_TIMER", "HV_LAST_REFRESH", "HV_HOT_LOOPS"};
+static const char *const hv_knob_names[HV_K_COUNT] = {"HV_NO_RAS", "HV_SUPERBLOCKS", "HV_GROUPS", "HV_WFI_SPIN", "HV_FLUSH", "HV_K1", "HV_K2", "HV_K3", "HV_TLBT", "HV_JIT_CAP", "HV_RECHECK", "HV_SYNC_WAIT", "HV_SWITCH_FLUSH", "HV_RANGE_DROP", "HV_MOVIMM", "HV_PREDSTAT", "HV_WALK_LOG", "HV_HOIST_CHECK", "HV_IJC_PAGES", "HV_DNS_PROXY", "HV_JIT_SEGMENTS", "HV_TLB_FLUSH_ALL", "HV_STREAM_LOOPS", "HV_NATIVE_CALLS", "HV_PROFILE_VIMAGE", "HV_JIT_GATHER", "HV_JIT_REFILL", "HV_INDEXED_STREAMS", "HV_LOAD_FORWARD", "HV_DISPLAY_TIMER", "HV_LAST_REFRESH", "HV_HOT_LOOPS", "HV_COMPACT"};
 
 static uint64_t proc_offs[5];
 static void knobs_init(void) {
@@ -47,6 +51,7 @@ static void knobs_init(void) {
     if (!getenv("HV_IJC_PAGES")) hv_knob[HV_K_IJCPAGES] = 1;
     if (!getenv("HV_STREAM_LOOPS")) hv_knob[HV_K_STREAM_LOOPS] = 1;
     if (!getenv("HV_HOT_LOOPS")) hv_knob[HV_K_HOT_LOOPS] = 1;
+    if (!getenv("HV_COMPACT")) hv_knob[HV_K_COMPACT] = 1;
     if (!getenv("HV_NATIVE_CALLS")) hv_knob[HV_K_NATIVE_CALLS] = 1;
     if (!getenv("HV_DISPLAY_TIMER")) hv_knob[HV_K_DISPLAY_TIMER] = 1;
     if (!getenv("HV_LAST_REFRESH")) hv_knob[HV_K_LAST_REFRESH] = 1;
@@ -1177,6 +1182,10 @@ void hv_cpu_reset_index(HvCpu *cpu, HvMachine *m, uint32_t index) {
     cpu->helper_thunk = (uint64_t)hv_helper_thunk;
     cpu->chain_thunk = (uint64_t)hv_chain_thunk;
     cpu->ijc_thunk = (uint64_t)hv_ijc_thunk;
+    cpu->slow_thunk = (uint64_t)hv_slow_thunk;
+    cpu->exit_thunk = (uint64_t)hv_exit_thunk;
+    cpu->ijc_miss_thunk = (uint64_t)hv_ijc_miss_thunk;
+    cpu->ret_miss_thunk = (uint64_t)hv_ret_miss_thunk;
     cpu->xjump_thunk = (uint64_t)(hv_xjump_call ? hv_xjump_call_thunk : hv_xjump_thunk);
     cpu->el = 1;
     cpu->spsel = 1;

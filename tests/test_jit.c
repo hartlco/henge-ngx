@@ -14,6 +14,8 @@ DECLARE_PROGRAM(pcrel);
 DECLARE_PROGRAM(long_block);
 DECLARE_PROGRAM(pstate_bits);
 DECLARE_PROGRAM(pac);
+DECLARE_PROGRAM(ret_elsewhere);
+DECLARE_PROGRAM(far_pages);
 DECLARE_PROGRAM(hop);
 DECLARE_PROGRAM(bit_chain);
 extern const char jit_programs_begin[], jit_programs_finish[];
@@ -22,7 +24,7 @@ static const TestProgram programs[] = {
     TEST_PROGRAM(arith),   TEST_PROGRAM(loop),   TEST_PROGRAM(condbr),
     TEST_PROGRAM(csel_ops), TEST_PROGRAM(bl_sub), TEST_PROGRAM(simd_fp),
     TEST_PROGRAM(stolen),  TEST_PROGRAM(pcrel),  TEST_PROGRAM(long_block), TEST_PROGRAM(pstate_bits), TEST_PROGRAM(hop),
-    TEST_PROGRAM(bit_chain),
+    TEST_PROGRAM(bit_chain), TEST_PROGRAM(ret_elsewhere), TEST_PROGRAM(far_pages),
 };
 
 /* The upper five bits of an imm19 displacement overlap the bit number
@@ -226,6 +228,33 @@ static int block_chains_ok(HvMachine *m) {
     return count == m->nblocks;
 }
 
+/* EL0, so the indirect-branch cache takes these low (user) addresses. */
+static void at_el0(HvCpu *cpu) {
+    cpu->el = 0;
+    cpu->spsel = 0;
+}
+
+/* A cold indirect branch or return must leave the complete guest site for --stats. */
+static int test_miss_site(HvMachine *m, uint64_t sp) {
+    static HvCpu cpu;
+    const uint32_t branches[] = {0xd61f0040, 0xd65f03c0}; /* br x2, ret */
+    const uint64_t target = 0x45678000;
+    int bad = 0;
+    for (int i = 0; i < 2; i++) {
+        uint64_t va = 0x0000800040001230ull + 4 * i;
+        HvBlock b = {.va = va, .pa = va, .gen = m->jit_gen};
+        if (hv_translate_block(m, &b, &branches[i], 1)) return 1;
+        hv_cpu_reset(&cpu, m);
+        seed_cpu(&cpu, 42, sp);
+        at_el0(&cpu);
+        cpu.x[2] = cpu.x[30] = target;
+        hv_enter(&cpu, b.code);
+        bad |= cpu.pc != target || cpu.miss_site != va;
+    }
+    printf("indirect branch and return miss sites: %s\n", bad ? "FAIL" : "ok");
+    return bad;
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     static HvMachine m;
@@ -259,8 +288,44 @@ int main(void) {
             failed += bad != 0;
         }
     }
+    failed += test_miss_site(&m, sp);
     failed += test_chain_stubs(&m, sp);
     failed += test_hoisted_loops(sp);
+    /* Again at EL0, twice each: the second run finds the blocks chained, but a new CPU's empty TLB. */
+    for (size_t i = 0; i < count; i++) {
+        if (programs[i].native == (const void *)pstate_bits_native) continue; /* EL1 only */
+        for (int run = 0; run < 2; run++) {
+            static HvCpu init, native, jit;
+            memset(&init, 0, sizeof init);
+            seed_cpu(&init, i * 2 + 1, sp);
+            run_native(&programs[i], &init, &native, NULL);
+            int bad = run_jit(&m, &programs[i], &init, &jit, at_el0);
+            if (!bad) bad = compare_cpus(programs[i].name, &native, &jit);
+            printf("%-12s EL0 run %d: %s\n", programs[i].name, run, bad ? "FAIL" : "ok");
+            failed += bad != 0;
+        }
+    }
+    /* And from an address that is not the host's, where a branch to another page is chained with a check of that
+       page's mapping. On the second run the check fails (a new CPU's TLB is empty) and the exit looks the page up. */
+    {
+        static HvCpu init, native, jit;
+        static const TestProgram far = TEST_PROGRAM(far_pages);
+        const uint64_t at = 0x40000000, moved = at - (uint64_t)(uintptr_t)jit_programs_begin;
+        hv_machine_add_ram(&m, at, jit_programs_finish - jit_programs_begin, (void *)jit_programs_begin, 1);
+        TestProgram there = far;
+        there.start = (const void *)(uintptr_t)((uint64_t)(uintptr_t)far.start + moved);
+        there.end = (const void *)(uintptr_t)((uint64_t)(uintptr_t)far.end + moved);
+        memset(&init, 0, sizeof init);
+        seed_cpu(&init, 7, sp);
+        run_native(&far, &init, &native, NULL);
+        native.x[30] += moved; /* it still says where the last call came from */
+        for (int run = 0; run < 2; run++) {
+            int bad = run_jit(&m, &there, &init, &jit, at_el0);
+            if (!bad) bad = compare_cpus("far_pages", &native, &jit);
+            printf("%-12s moved run %d: %s\n", "far_pages", run, bad ? "FAIL" : "ok");
+            failed += bad != 0;
+        }
+    }
     /* PAC: compare against the inputs, with canonical pointers in the registers. */
     {
         static HvCpu init, jit;

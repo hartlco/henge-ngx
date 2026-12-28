@@ -1269,6 +1269,13 @@ static void print_stats(HvCpu *cpu) {
             RATE(flush_ic), RATE(flush_full), m->nblocks, (double)hv_jit_extent(&m->jit) * 4 / (1 << 20), (unsigned long long)s->flush_full,
             (unsigned long long)s->evictions, (double)s->evict_ticks / 24e3, (double)s->evict_phase[0] / 24e3, (double)s->evict_phase[1] / 24e3, (double)s->evict_phase[2] / 24e3, (double)s->evict_blocks / 1e3, (double)s->evict_unchained / 1e3, (double)s->evict_slot_only / 1e3, (unsigned long long)s->evict_faults, (unsigned long long)s->evict_phase_faults[0], (unsigned long long)s->evict_phase_faults[1], (double)s->evict_warm_ticks / 24e3, (unsigned long long)s->evict_warm_faults, (unsigned long long)s->evict_ahead, (double)s->evict_ahead_ticks / 24e3, (unsigned long long)s->evict_ahead_faults, RATE(chained), RATE(ijc_fills) / 1e3, RATE(ijc_resets), cpu->el,
             (unsigned long long)cpu->pc);
+    uint64_t translated = s->translations - last->translations;
+    if (translated)
+        fprintf(stderr, "  jit: compact=%s blocks=%llu bytes/block=%.1f shared_mem=%llu shared_exits=%llu\n",
+                hv_compact_enabled(m) ? "on" : "off", (unsigned long long)translated,
+                4.0 * (double)(s->emitted_words - last->emitted_words) / (double)translated,
+                (unsigned long long)(s->compact_mem - last->compact_mem),
+                (unsigned long long)(s->compact_exits - last->compact_exits));
     {
         double tot = 0;
         for (int k = 0; k < 6; k++) tot += RATE(why[k]);

@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "chain_layout.h"
+
 struct HvMachine;
 
 enum HvHaltReason {
@@ -11,6 +13,13 @@ enum HvHaltReason {
     HV_HALT_SAVE, /* stopped to be saved (instant resume): it can run on, or be saved and resumed later */
     HV_HALT_SLEEP /* the guest asked to sleep (PSCI SYSTEM_SUSPEND): it returns when a wake source comes */
 };
+
+/* The block's literal pool or the compact memory path supplies this to hv_helper. */
+typedef struct HvHelperInfo {
+    uint64_t pc;
+    uint32_t insn;
+    uint32_t op;
+} HvHelperInfo;
 
 /* One software TLB entry. host = guest VA + addend. The exec tag is the guest
    VA of the 16 KB page. The read and write tags are that minus HV_TLB_ADJ, so
@@ -100,7 +109,7 @@ typedef struct HvCpu {
     uint64_t ret_salt[2] __attribute__((aligned(128)));
     uint64_t helper_came_from; /* 0x510: where hv_helper_entry was called from, to tell if it goes back there */
     uint64_t inline_pad;     /* 0x518: leaves slot open for win_base (#157) before the 12 inline sysregs */
-    /* 0x520..0x578: 12 inline-accessible sysregs fitting in the alignment gap before tlb (0x580). */
+    /* 0x520..0x578: 12 inline-accessible sysregs fitting in the alignment gap before tlb (0x600). */
     uint64_t ttbr0_el1;      /* 0x520 */
     uint64_t ttbr1_el1;      /* 0x528 */
     uint64_t contextidr_el1; /* 0x530 */
@@ -113,14 +122,21 @@ typedef struct HvCpu {
     uint64_t amair_el1;      /* 0x568 */
     uint64_t mpidr;          /* 0x570 */
     uint64_t cntv_cval;      /* 0x578 */
-    /* 0x580: [0] EL0 and unprivileged accesses, [1] EL1, [2] EL1 with PSTATE.PAN set,
+    /* Per-CPU destinations of the four branches at the start of a compact JIT chunk. */
+    uint64_t slow_thunk;     /* 0x580 */
+    uint64_t exit_thunk;     /* 0x588 */
+    uint64_t ijc_miss_thunk; /* 0x590 */
+    uint64_t ret_miss_thunk; /* 0x598 */
+    HvHelperInfo helper_info; /* 0x5a0: decoded before calling C */
+    uint64_t helper_join;    /* 0x5b0: resume address after the access */
+    /* 0x600: [0] EL0 and unprivileged accesses, [1] EL1, [2] EL1 with PSTATE.PAN set,
        so toggling PAN (the kernel does it around every user copy) flushes nothing.
        Table 3 holds no cached translations. Entry 0 is scratch for hv_tlb_stream_pair. */
     HvTlbEntry tlb[HV_TLB_SIZE * 4] __attribute__((aligned(128))); /* four tables; where an entry is: hv_tlb_code */
     /* Each flags value's return table: {tag, host address} of the code after a call, by the
        return address's low bits (see put_call). At a multiple of 4 KB from the HvCpu, as the
        translated code adds it with one ADD. */
-    char ret_pad[HV_CPU_RET_TAB - 0x580 - (HV_TLB_SIZE * 4 * 32)];
+    char ret_pad[HV_CPU_RET_TAB - HV_CPU_TLB - (HV_TLB_SIZE * 4 * 32)];
     uint8_t ret_tab[HV_IJC_TABLES][HV_RET_TAB_BYTES];
 
     /* The rest is only touched by C. */
@@ -219,10 +235,13 @@ typedef struct HvCpu {
 #define HV_CPU_SPSEL       0x3fc
 #define HV_CPU_SP_EL1      0x398
 #define HV_CPU_IJC_TAB     0x440
-#define HV_CPU_TLB         0x580
 #define HV_CPU_RET_SALT    0x500
 #define HV_CPU_GADDEND     0x4c0
 #define HV_CPU_XJUMP_THUNK 0x4e0
+#define HV_CPU_SLOW_THUNK  0x580
+#define HV_CPU_EXIT_THUNK  0x588
+#define HV_CPU_IJC_MISS    0x590
+#define HV_CPU_RET_MISS    0x598
 #define HV_CPU_TCR_EL1     0x4e8
 #define HV_CPU_PAR_EL1     0x4f0
 #define HV_CPU_CNTVOFF     0x4f8
@@ -258,6 +277,14 @@ _Static_assert(offsetof(HvCpu, fpsr) == HV_CPU_FPSR, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, helper_routine) == HV_CPU_HELPER, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, helper_ret) == HV_CPU_HELPER_RET, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, tlb) == HV_CPU_TLB, "HvCpu layout");
+_Static_assert(offsetof(HvCpu, slow_thunk) == HV_CPU_SLOW_THUNK, "HvCpu layout");
+_Static_assert(offsetof(HvCpu, exit_thunk) == HV_CPU_EXIT_THUNK, "HvCpu layout");
+_Static_assert(offsetof(HvCpu, ijc_miss_thunk) == HV_CPU_IJC_MISS, "HvCpu layout");
+_Static_assert(offsetof(HvCpu, ret_miss_thunk) == HV_CPU_RET_MISS, "HvCpu layout");
+_Static_assert(offsetof(HvCpu, helper_info) == HV_CPU_HELPER_INFO && offsetof(HvHelperInfo, insn) == 8 &&
+               offsetof(HvHelperInfo, op) == 12 && offsetof(HvCpu, helper_join) == HV_CPU_HELPER_JOIN, "hv_slow_thunk layout");
+_Static_assert(HV_TLB_PAGE_BITS == 14 && HV_TLB_BITS == 14 && HV_TLB_ADJ == 15 && sizeof(HvTlbEntry) == 32,
+               "hv_slow_thunk table-major page check");
 _Static_assert(offsetof(HvCpu, ret_salt) == HV_CPU_RET_SALT, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, tcr_el1) == HV_CPU_TCR_EL1, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, cntvoff) == HV_CPU_CNTVOFF, "HvCpu layout");

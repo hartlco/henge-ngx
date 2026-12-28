@@ -5,13 +5,6 @@
 
 #include "machine.h"
 
-/* What a block passes to hv_helper. Lives in the block's literal pool. */
-typedef struct HvHelperInfo {
-    uint64_t pc;
-    uint32_t insn;
-    uint32_t op;
-} HvHelperInfo;
-
 enum {
     HV_OP_MEM = 1,     /* a load or store the fast path did not handle: emulate it whole */
     HV_OP_MRS,

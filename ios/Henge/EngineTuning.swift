@@ -10,6 +10,8 @@ enum EngineTuning {
     static let fastFlushKey = "henge.perf.fastFlush"
     static let hotLoopsKey = "henge.perf.hotLoops"
     static let defaultHotLoops = true
+    static let compactJITKey = "henge.perf.compactJIT"
+    static let defaultCompactJIT = true
     static let groupsKey = "henge.perf.groups"
     static let sipKey = "henge.perf.sip"
 
@@ -82,6 +84,8 @@ enum EngineTuning {
         if d.object(forKey: groupsKey) as? Bool == false { env["HV_GROUPS"] = "0" }
         let hotLoops = d.object(forKey: hotLoopsKey) as? Bool ?? defaultHotLoops
         env["HV_HOT_LOOPS"] = hotLoops ? "1" : "0"
+        let compactJIT = d.object(forKey: compactJITKey) as? Bool ?? defaultCompactJIT
+        env["HV_COMPACT"] = compactJIT ? "1" : "0"
         if d.bool(forKey: wfiSpinKey) { env["HV_WFI_SPIN"] = "50" }
         if d.object(forKey: fastFlushKey) as? Bool == false { env["HV_FLUSH"] = "0" }
         // SIP: off by default, so the tree's own configuration stays; henge-env.txt can still override it below.
