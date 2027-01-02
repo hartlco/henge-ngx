@@ -7,6 +7,7 @@ The first tab is called **Machines** when your build includes Omarchy and
 **Macs** when it doesn't. This guide uses **Machines**.
 
 - [Display](#display)
+- [Microphone](#microphone)
 - [Touch](#touch)
 - [Keyboard and mouse](#keyboard-and-mouse)
 - [External display](#external-display)
@@ -33,6 +34,28 @@ On iPad you can choose from these modes:
 On an 11-inch iPad Pro with a 2420 × 1668 panel, More Space gives you 1408 × 970
 points rendered at 2816 × 1940. Scaling that to the panel can soften fine
 details. The modes work independently of iPadOS Display Zoom.
+
+## Microphone
+
+Leave **Mac audio output** enabled in the machine settings. If you resumed
+a Mac saved before microphone support was available, shut down macOS and
+start it again so the sound driver can discover the input.
+
+1. Open **Details → Microphone → Share microphone with Mac**. On iPad
+   you can also tap the crossed-out microphone in the session controls.
+2. Allow microphone access when iOS or iPadOS asks. An app in macOS may
+   also ask for microphone permission.
+3. In macOS, open **System Settings → Sound → Input**, select
+   **Microphone** and check the input level.
+
+The switch starts off. With it off, macOS receives silence even when an
+app opens the virtual input. With it on, henge-ngx starts the physical
+microphone when the Mac requests audio. The mic icon turns orange during
+capture. Sound settings can keep the input open while showing its meter.
+
+Tap the mic again to mute it. Sharing also turns off when you leave the
+session, put the app in the background, or pause or sleep the Mac. Use
+headphones if the speaker sound feeds back into the mic.
 
 ## Touch
 

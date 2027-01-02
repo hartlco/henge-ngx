@@ -75,7 +75,7 @@ struct MacSettingsView: View {
                     })) {
                         Text("Mac audio output").font(.system(size: 16))
                     }
-                    Text("Turn this off to save power when you don’t need sound. Changes take effect after you shut down macOS and start it again.")
+                    Text("This also makes the virtual microphone available. Use the mic button while the Mac is running to share audio. Changes to this switch take effect after shutdown and startup.")
                         .font(.system(size: 13)).foregroundStyle(Desk.dim)
                     if let tool = Bundle.main.url(forResource: "guest-audio-routing", withExtension: "sh") {
                         DisclosureGroup("Undo Audio Power Saving") {

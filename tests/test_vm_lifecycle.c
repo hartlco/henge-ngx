@@ -842,6 +842,14 @@ int main(void) {
         }, &written, error, sizeof error);
         check("return after sync and before rename",
               rc == 1 && complete == 2 && written > 0 && access(partial, F_OK) && access(snap, F_OK));
+        /* Restore a prepared microphone, but never old audio or permission. */
+        HvVirtioSnd *mic = hv_vm_board()->snd;
+        hv_virtio_snd_enable_input(mic);
+        mic->input = (HvSndInput){.channels = 2, .format = HV_VSND_FMT_FLOAT,
+            .rate_hz = 48000, .frame_bytes = 8, .prepared = 1};
+        mic->mic.samples[0] = 0.75f;
+        mic->mic.tail = 1;
+        hv_virtio_snd_mic_token(mic, 42);
         check("another absence can still save the same paused Mac",
               henge_vm_save_automatic(snap, "test", active, ^{ return 0; }, &written, error, sizeof error) == 0 &&
               written > 0 && henge_vm_saved_ok(snap, "test", NULL, NULL) == 0);
@@ -945,6 +953,11 @@ int main(void) {
               henge_vm_generation() == generation_before + 1);
         check("retry uses the original counter and consumes the save", rc == 0 && access(snap, F_OK) != 0 &&
               *(volatile uint64_t *)hv_vm_board()->ram >= c2);
+        mic = hv_vm_board()->snd;
+        check("duplex saved stream state", mic && mic->vio.config[4] == 2 && mic->input.prepared &&
+              mic->input.format == HV_VSND_FMT_FLOAT && mic->input.rate_hz == 48000);
+        check("no microphone token or buffered sound after restore", mic && !atomic_load(&mic->mic.token) &&
+              mic->mic.head == mic->mic.tail && mic->mic.samples[0] == 0);
         henge_vm_stop();
         for (int n = 0; n < 3000 && henge_vm_state() != 2; n++) usleep(1000);
         /* Save again without the sound card, then resume with the same hardware. */

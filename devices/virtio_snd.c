@@ -55,11 +55,194 @@ static void put32(uint8_t *p, uint32_t v) {
     memcpy(p, &v, 4);
 }
 
+/* PCM stream 1 is clocked even when the user has muted the iPad, or iOS
+   hasn't authorized the mic. Do not make a guest CPU wait for Core Audio. */
+static void mic_rate(HvVirtioSnd *d, unsigned hz) {
+    atomic_store(&d->mic.rate, hz);
+    atomic_fetch_add(&d->mic.epoch, 1);
+}
+
+void hv_virtio_snd_mic_token(HvVirtioSnd *d, uint64_t token) {
+    atomic_store(&d->mic.token, token);
+    atomic_fetch_add(&d->mic.epoch, 1);
+}
+
+static void mic_sync(HvMicBuffer *m) {
+    unsigned epoch = atomic_load(&m->epoch);
+    if (epoch != m->seen) {
+        m->seen = epoch;
+        m->head = m->tail = 0;
+        m->phase = 0;
+        m->primed = 0;
+    }
+}
+
+/* One native-rate float channel from the iPad. Preserve the fractional
+   position across callbacks, including a change from 48 to 44.1 kHz. */
+void hv_virtio_snd_mic_feed(HvVirtioSnd *d, uint64_t token, const float *pcm, unsigned frames, double hz) {
+    HvMicBuffer *m = &d->mic;
+    if (!token || !pcm || !(hz >= 8000 && hz <= 384000) || !frames || frames > 65536) return;
+    if (atomic_exchange_explicit(&m->busy, 1, memory_order_acquire)) return;
+    mic_sync(m);
+    unsigned rate = atomic_load(&m->rate);
+    if (rate && atomic_load(&m->token) == token) {
+        const double step = hz / rate;
+        for (unsigned i = 0; i < frames; ++i) {
+            float sample = pcm[i];
+            if (!(sample >= -1 && sample <= 1)) sample = sample > 0 ? 1 : (sample < 0 ? -1 : 0);
+            if (!m->primed) {
+                m->prev = sample;
+                m->primed = 1;
+            }
+            /* phase zero at the first sample. A full ring sheds the oldest
+               samples rather than replaying an old sentence on a stalled VM. */
+            while (m->phase <= 0.0) {
+                float f = sample + (float)m->phase * (sample - m->prev);
+                if (m->tail - m->head == HV_MIC_FRAMES) m->head++;
+                m->samples[m->tail++ % HV_MIC_FRAMES] = f;
+                m->phase += step;
+            }
+            m->prev = sample;
+            m->phase -= 1.0;
+        }
+    }
+    atomic_store_explicit(&m->busy, 0, memory_order_release);
+}
+
+static uint32_t mic_copy(HvVirtioSnd *d, const HvVirtqElem *e, uint32_t bytes, int silence) {
+    HvMicBuffer *m = &d->mic;
+    HvSndInput *in = &d->input;
+    uint32_t off = 0;
+    while (off < bytes) {
+        union { int16_t s16[512]; int32_t s32[512]; float f32[512]; } out;
+        memset(&out, 0, sizeof out);
+        unsigned frames = (bytes - off) / in->frame_bytes;
+        if (frames > 256) frames = 256;
+        if (!silence && !atomic_exchange_explicit(&m->busy, 1, memory_order_acquire)) {
+            mic_sync(m);
+            if (atomic_load(&m->token)) {
+                for (unsigned i = 0; i < frames && m->head != m->tail; i++) {
+                    float x = m->samples[m->head++ % HV_MIC_FRAMES];
+                    for (unsigned ch = 0; ch < in->channels; ch++) {
+                        unsigned ix = i * in->channels + ch;
+                        if (in->format == HV_VSND_FMT_S16) out.s16[ix] = (int16_t)(x * 32767.0f);
+                        else if (in->format == HV_VSND_FMT_S32) out.s32[ix] = (int32_t)((double)x * 2147483647.0);
+                        else out.f32[ix] = x;
+                    }
+                }
+            }
+            atomic_store_explicit(&m->busy, 0, memory_order_release);
+        }
+        unsigned n = frames * in->frame_bytes;
+        if (!n || hv_virtq_write(&d->vio, e, off, &out, n) != n) break;
+        off += n;
+    }
+    return off;
+}
+
+static void mic_poll(HvVirtioSnd *d, int release) {
+    HvVirtio *v = &d->vio;
+    HvSndInput *in = &d->input;
+    if (!(v->status & 4) || !v->q[RXQ].enabled || (!release && !in->running)) return;
+    int any = 0;
+    uint64_t now = now_ns();
+    for (unsigned k = 0; k < v->q[RXQ].size; k++) {
+        HvVirtqElem *e = &in->elem;
+        if (!in->held) {
+            if (hv_virtq_pop(v, RXQ, e) <= 0) break;
+            in->held = 1;
+            in->due = 0;
+        }
+        uint64_t capacity = 0;
+        for (int i = 0; i < e->nseg; ++i)
+            if (e->seg[i].write) capacity += e->seg[i].len;
+        uint32_t id, cap = capacity > UINT32_MAX ? 0 : (uint32_t)capacity;
+        uint32_t bytes = cap >= 8 ? cap - 8 : 0;
+        int valid = hv_virtq_read(v, e, 0, &id, sizeof id) == 4 && id == 1 &&
+                    in->frame_bytes && in->rate_hz && bytes && bytes <= HV_VSND_RING &&
+                    bytes % in->frame_bytes == 0;
+        if (valid && !release) {
+            if (!in->due) {
+                uint64_t duration = (uint64_t)(bytes / in->frame_bytes) * 1000000000ull / in->rate_hz;
+                if (now > in->last + 50000000ull) in->last = now;
+                in->due = in->last + duration;
+            }
+            if (now < in->due) break;
+            in->last = in->due;
+        }
+        uint8_t st[8] = {0};
+        uint32_t n = valid ? mic_copy(d, e, bytes, release) : 0;
+        put32(st, valid && n == bytes ? S_OK : S_BAD_MSG);
+        uint32_t status_len = cap >= 8 ? hv_virtq_write(v, e, bytes, st, 8) : 0;
+        hv_virtq_push(v, RXQ, e, n + status_len);
+        in->held = 0;
+        any = 1;
+    }
+    if (any) hv_virtio_interrupt(v);
+}
+
+static uint32_t mic_control(HvVirtioSnd *d, uint32_t code, const uint8_t *req, uint32_t got) {
+    HvSndInput *in = &d->input;
+    if (logging()) fprintf(stderr, "virtio-snd: input control %#x, %u channels at %u Hz\n",
+                           code, in->channels, in->rate_hz);
+    switch (code) {
+    case R_PCM_SET_PARAMS: {
+        unsigned ch = req[20], fmt = req[21], rate = req[22];
+        if (got < 24 || in->running || !ch || ch > 2 ||
+            (fmt != HV_VSND_FMT_S16 && fmt != HV_VSND_FMT_S32 && fmt != HV_VSND_FMT_FLOAT) ||
+            (rate != HV_VSND_RATE_44100 && rate != HV_VSND_RATE_48000)) return S_NOT_SUPP;
+        in->channels = ch;
+        in->format = fmt;
+        in->rate_hz = rate == HV_VSND_RATE_44100 ? 44100 : 48000;
+        in->frame_bytes = ch * format_bytes(fmt);
+        in->prepared = 0;
+        break;
+    }
+    case R_PCM_PREPARE:
+        if (!in->frame_bytes || in->running) return S_BAD_MSG;
+        in->prepared = 1;
+        break;
+    case R_PCM_START:
+        if (!in->prepared) return S_BAD_MSG;
+        if (!in->running) {
+            in->last = now_ns();
+            in->due = 0;
+            in->running = 1;
+            mic_rate(d, in->rate_hz);
+        }
+        break;
+    case R_PCM_STOP:
+    case R_PCM_RELEASE:
+        in->running = 0;
+        mic_rate(d, 0);
+        if (code == R_PCM_RELEASE) {
+            mic_poll(d, 1);
+            in->prepared = 0;
+        }
+        break;
+    default:
+        return S_NOT_SUPP;
+    }
+    return S_OK;
+}
+
+static void mic_reset(HvVirtio *v) {
+    HvVirtioSnd *d = v->dev;
+    mic_rate(d, 0);
+    memset(&d->input, 0, sizeof d->input);
+}
+
+void hv_virtio_snd_enable_input(HvVirtioSnd *d) {
+    /* Two jacks, two streams, and a channel map for each direction. */
+    for (int i = 0; i < 3; ++i) put32(d->vio.config + i * 4, 2);
+    d->vio.on_reset = mic_reset;
+}
+
 /* ---- control queue ---- */
 
 static uint32_t control(HvVirtioSnd *d, const HvVirtqElem *e) {
     HvVirtio *v = &d->vio;
-    uint8_t req[32] = {0}, resp[4 + 32];
+    uint8_t req[32] = {0}, resp[4 + 2 * 32];
     uint32_t got = hv_virtq_read(v, e, 0, req, sizeof req);
     uint32_t code, status = S_OK, rlen = 4;
     memcpy(&code, req, 4);
@@ -70,38 +253,43 @@ static uint32_t control(HvVirtioSnd *d, const HvVirtqElem *e) {
     memcpy(&size, req + 12, 4);
     stream = start; /* virtio_snd_pcm_hdr: stream_id at the same place */
     if (got < 4) code = 0;
+    unsigned streams = v->config[4] == 2 ? 2 : 1;
+    if (streams == 2 && stream == 1 && code >= R_PCM_SET_PARAMS && code <= R_PCM_STOP) {
+        put32(resp, mic_control(d, code, req, got));
+        return hv_virtq_write(v, e, 0, resp, 4);
+    }
     switch (code) {
     case R_PCM_INFO:
     case R_CHMAP_INFO:
-        if (start != 0 || count != 1 || size == 0 || size > 32) {
+    case R_JACK_INFO:
+        if (got < 16 || start >= streams || !count || count > streams - start || !size || size > 32) {
             status = S_BAD_MSG;
             break;
         }
-        if (code == R_PCM_INFO) {
-            uint64_t formats = 1ull << HV_VSND_FMT_S16 | 1ull << HV_VSND_FMT_S32 | 1ull << HV_VSND_FMT_FLOAT;
-            uint64_t rates = 1ull << HV_VSND_RATE_44100 | 1ull << HV_VSND_RATE_48000;
-            memcpy(resp + 4 + 8, &formats, 8);
-            memcpy(resp + 4 + 16, &rates, 8);
-            resp[4 + 24] = 0; /* output */
-            resp[4 + 25] = 1; /* channels min */
-            resp[4 + 26] = 2; /* channels max */
-        } else {
-            resp[4 + 4] = 0; /* output */
-            resp[4 + 5] = 2;
-            resp[4 + 6] = CHMAP_FL;
-            resp[4 + 7] = CHMAP_FR;
+        for (uint32_t i = 0; i < count; i++) {
+            uint8_t desc[32] = {0};
+            unsigned input = start + i;
+            if (code == R_PCM_INFO) {
+                uint64_t formats = 1ull << HV_VSND_FMT_S16 | 1ull << HV_VSND_FMT_S32 | 1ull << HV_VSND_FMT_FLOAT;
+                uint64_t rates = 1ull << HV_VSND_RATE_44100 | 1ull << HV_VSND_RATE_48000;
+                memcpy(desc + 8, &formats, 8);
+                memcpy(desc + 16, &rates, 8);
+                desc[24] = input;
+                desc[25] = 1;
+                desc[26] = 2;
+            } else if (code == R_CHMAP_INFO) {
+                desc[4] = input;
+                desc[5] = 2;
+                desc[6] = CHMAP_FL;
+                desc[7] = CHMAP_FR;
+            } else {
+                put32(desc + 8, input ? 0x90a60120 : 0x01014010);
+                put32(desc + 12, input ? 0x20 : 0x10);
+                desc[16] = 1;
+            }
+            memcpy(resp + 4 + i * size, desc, size);
         }
-        rlen = 4 + size;
-        break;
-    case R_JACK_INFO: /* one line-out jack, always connected */
-        if (start != 0 || count != 1 || size == 0 || size > 32) {
-            status = S_BAD_MSG;
-            break;
-        }
-        put32(resp + 4 + 8, 0x01014010); /* HDA pin default config: line out, rear, green jack */
-        put32(resp + 4 + 12, 0x10);      /* pin capabilities: output */
-        resp[4 + 16] = 1;                /* connected */
-        rlen = 4 + size;
+        rlen = 4 + count * size;
         break;
     case R_JACK_REMAP:
         break;
@@ -228,6 +416,7 @@ static void arm_wake(HvVirtioSnd *d, uint64_t next, uint64_t consumed) {
 void hv_virtio_snd_poll(HvVirtioSnd *d) {
     if (!d) return;
     HvVirtio *v = &d->vio;
+    if (d->input.running) mic_poll(d, 0);
     /* No backend: the stream plays at its rate by the wall clock. */
     if (d->running && !__atomic_load_n(&d->backend.start, __ATOMIC_ACQUIRE) && d->frame_bytes) {
         uint64_t now = now_ns();
@@ -302,7 +491,9 @@ static void notify(HvVirtio *v, int q) {
     } else if (q == TXQ) {
         uint64_t refill_at = take_tx(d);
         arm_wake(d, refill_at, atomic_load(&d->consumed));
-    } else if (q == RXQ) { /* no input stream: hand capture buffers straight back */
+    } else if (q == RXQ && v->config[4] == 2) {
+        mic_poll(d, 0);
+    } else if (q == RXQ) { /* no input stream */
         int any = 0;
         while (hv_virtq_pop(v, q, &e) > 0) {
             uint8_t st[8] = {0};
@@ -327,6 +518,10 @@ HvVirtioSnd *hv_virtio_snd_create(HvMachine *m, HvPcie *bus) {
     memcpy(v->config + 8, &chmaps, 4);
     v->config_len = 12;
     d->ring = calloc(1, HV_VSND_RING);
+    atomic_init(&d->mic.rate, 0);
+    atomic_init(&d->mic.busy, 0);
+    atomic_init(&d->mic.token, 0);
+    atomic_init(&d->mic.epoch, 0);
     atomic_init(&d->wake_at, UINT64_MAX);
     hv_pcie_attach(bus, &v->pci);
     return d;
@@ -336,6 +531,9 @@ HvVirtioSnd *hv_virtio_snd_create(HvMachine *m, HvPcie *bus) {
    without one starts from now (host times from before mean nothing). */
 void hv_virtio_snd_resume(HvVirtioSnd *d) {
     if (!d) return;
+    d->input.last = now_ns();
+    d->input.due = 0;
+    mic_rate(d, d->input.running ? d->input.rate_hz : 0);
     atomic_store(&d->wake_at, 0); /* the first pull can wake the CPU before its first poll */
     d->clock_start_ns = now_ns();
     d->clock_start_consumed = atomic_load(&d->consumed);

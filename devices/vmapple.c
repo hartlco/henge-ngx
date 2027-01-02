@@ -241,10 +241,10 @@ static uint64_t tick_locked(HvMachine *m, HvCpu *cpu) {
     hv_virtio_input_poll(b->keyboard);
     hv_virtio_input_poll(b->mouse);
     hv_virtio_snd_poll(b->snd);
-    if (b->linux_guest && b->snd && b->snd->running) {
+    if (b->snd && ((b->linux_guest && b->snd->running) || b->snd->input.running)) {
         /* Bound audio latency even during a route change or when the
            wall clock is draining the queue without a render callback. */
-        uint64_t audio = mach_absolute_time() + 240000;
+        uint64_t audio = mach_absolute_time() + (b->snd->input.running ? 48000 : 240000);
         if (!deadline || deadline > audio) deadline = audio;
     }
     hv_virtio_usb_poll(b->vusb);
@@ -400,6 +400,8 @@ int hv_vmapple_create(HvVmapple *b, HvMachine *m, HvCpu *cpu, uint64_t ram_size,
     b->keyboard = hv_virtio_input_create(m, b->pcie, HV_VINPUT_KEYBOARD);
     if (!order) b->mouse = hv_virtio_input_create(m, b->pcie, HV_VINPUT_MOUSE);
     if (!cfg->omit_sound_device && !getenv("HV_NO_SOUND")) b->snd = hv_virtio_snd_create(m, b->pcie);
+    /* Desktop test mode exposes the same device with a silent source. */
+    if (b->snd && (TARGET_OS_IPHONE || getenv("HV_TEST_MIC"))) hv_virtio_snd_enable_input(b->snd);
     if ((aux && !b->aux_blk) || (root && !b->root_blk)) return -1;
     /* The memory balloon, for testing only: HV_BALLOON=MB asks the Mac for that much from the start (macOS
        hands memory over but never takes it back before it restarts). */
