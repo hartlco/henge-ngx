@@ -175,9 +175,51 @@ void hv_audio_attach(HvVirtioSnd *d) {
    nothing to queue (and no queue thread to start). */
 void hv_audio_detach(void) {
     pthread_mutex_lock(&live_mu);
-    atomic_store(&live, NULL);
+    HvVirtioSnd *previous = atomic_exchange(&live, NULL);
+    if (previous) hv_virtio_snd_mic_token(previous, 0);
     pthread_mutex_unlock(&live_mu);
     while (atomic_load(&in_render)) sched_yield(); /* a callback that read `live` before: a few microseconds */
     if (atomic_load(&unit_made) || atomic_load(&starts_done) != atomic_load(&starts_asked))
         dispatch_async(audio_queue(), ^{ teardown(); });
 }
+
+/* The iPad input tap never retains a VM pointer. Share the output callback's
+   lifetime fence so a stop, save, or load cannot race a stale callback. */
+#if TARGET_OS_IPHONE
+#include "../ios/Henge/Native/henge-mic.h"
+
+int hv_audio_mic_state(void) {
+    pthread_mutex_lock(&live_mu);
+    HvVirtioSnd *d = atomic_load(&live);
+    int status = !d || d->vio.config[4] != 2 ? 0 : (atomic_load(&d->mic.rate) ? 2 : 1);
+    pthread_mutex_unlock(&live_mu);
+    return status;
+}
+
+uint64_t hv_audio_mic_begin(void) {
+    static uint64_t serial;
+    uint64_t token = 0;
+    pthread_mutex_lock(&live_mu);
+    HvVirtioSnd *d = atomic_load(&live);
+    if (d && atomic_load(&d->mic.rate)) {
+        token = ++serial;
+        hv_virtio_snd_mic_token(d, token);
+    }
+    pthread_mutex_unlock(&live_mu);
+    return token;
+}
+
+void hv_audio_mic_end(uint64_t token) {
+    pthread_mutex_lock(&live_mu);
+    HvVirtioSnd *d = atomic_load(&live);
+    if (d && atomic_load(&d->mic.token) == token) hv_virtio_snd_mic_token(d, 0);
+    pthread_mutex_unlock(&live_mu);
+}
+
+void hv_audio_mic_samples(uint64_t token, const float *pcm, unsigned frames, double hz) {
+    atomic_fetch_add(&in_render, 1);
+    HvVirtioSnd *d = atomic_load(&live);
+    if (d) hv_virtio_snd_mic_feed(d, token, pcm, frames, hz);
+    atomic_fetch_sub(&in_render, 1);
+}
+#endif

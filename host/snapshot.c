@@ -130,7 +130,9 @@ static uint64_t fingerprint(void) {
     MIX(SNAP_MACHINE);
     MIX(sizeof(HvCpu)), MIX(sizeof(CpuState)), MIX(sizeof(HvGic)), MIX(sizeof(HvGicCpu)), MIX(offsetof(HvGic, ctlr));
     MIX(sizeof(HvXhci)), MIX(offsetof(HvXhci, usbcmd)), MIX(offsetof(HvXhci, mu)), MIX(offsetof(HvXhci, reports));
-    MIX(sizeof(HvVirtio)), MIX(sizeof(HvVirtq)), MIX(sizeof(HvVirtioSnd)), MIX(sizeof(HvVirtioInput));
+    /* The input follows the original sound structure, and has its own
+       section only in snapshots that advertise two streams. */
+    MIX(sizeof(HvVirtio)), MIX(sizeof(HvVirtq)), MIX(offsetof(HvVirtioSnd, input)), MIX(sizeof(HvVirtioInput));
     MIX(sizeof(HvVirtioBalloon)), MIX(sizeof(HvVirtioVt)), MIX(sizeof(HvVirtioFs)), MIX(sizeof(HvVirtioPower)), MIX(sizeof(HvPciDev)), MIX(sizeof(HvPcie)), MIX(sizeof(HvAes)), MIX(sizeof(HvBdif));
     /* The Mac portion ends where the Linux-only devices begin. Its
        original size remains part of the fingerprint of existing saves. */
@@ -664,6 +666,7 @@ static void save_devices(W *w, HvVmapple *b) {
         uint64_t wc[4] = {atomic_load(&d->written), atomic_load(&d->consumed), d->underruns, d->xfers};
         w_section(w, VSND, wc, sizeof wc);
         w_section(w, VSND, RANGE(d, pending, ptail));
+        if (d->vio.config[4] == 2) w_section(w, VSND, &d->input, sizeof d->input);
     }
     /* The video device: whether there is one (a Mac saved with it must be loaded with it), and its rings. Its host
        session is not saved: a loaded Mac's guest is told its sessions are gone (hv_virtio_vt_restored). */
@@ -754,6 +757,16 @@ static int load_devices(R *r, HvVmapple *b, void **display, uint64_t *display_le
         if (load_virtio(r, VSND, &d->vio) || R_RANGE(r, VSND, d, channels, running) || r_section(r, VSND, d->ring, HV_VSND_RING) ||
             r_section(r, VSND, wc, sizeof wc) || R_RANGE(r, VSND, d, pending, ptail))
             return -1;
+        if (d->vio.config[4] == 2) {
+            if (r_section(r, VSND, &d->input, sizeof d->input)) return -1;
+            HvSndInput *in = &d->input;
+            if (in->elem.nseg < 0 || in->elem.nseg > HV_VIRTQ_MAX_SEGS ||
+                (in->held && in->elem.head >= d->vio.q[3].size) ||
+                (in->frame_bytes && (in->channels < 1 || in->channels > 2 ||
+                 (in->rate_hz != 44100 && in->rate_hz != 48000) ||
+                 in->frame_bytes != in->channels * (in->format == HV_VSND_FMT_S16 ? 2u : 4u))) ||
+                ((in->prepared || in->running) && !in->frame_bytes)) return -1;
+        }
         atomic_store(&d->written, wc[0]), atomic_store(&d->consumed, wc[1]);
         d->underruns = wc[2], d->xfers = wc[3];
     }

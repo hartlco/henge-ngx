@@ -500,6 +500,136 @@ static uint16_t used_idx(uint64_t ring) {
     return ((uint16_t *)ram(ring + 0x2000))[1];
 }
 
+/* Use the same split virtqueues as the guest driver. No audio hardware. */
+static uint64_t micbar, micqueue, micreq, micresp, micrx, micdata;
+
+static uint32_t mic_ctl(uint32_t cmd, uint32_t id, uint32_t arg, uint32_t size, unsigned fmt) {
+    uint32_t request[6] = {cmd, id, arg, size, 0, 2u | (fmt << 8) | (HV_VSND_RATE_48000 << 16)};
+    memcpy(ram(micreq), request, sizeof request);
+    memset(ram(micresp), 0xaa, 100);
+    put_desc(micqueue, 0, micreq, 24, 1, 1);
+    put_desc(micqueue, 1, micresp, 100, 2, 0);
+    offer(micqueue, 0);
+    wr16(micbar + 0x3000, 0);
+    return *(uint32_t *)ram(micresp);
+}
+
+static void mic_rx(unsigned len) {
+    uint32_t stream = 1;
+    memcpy(ram(micdata), &stream, 4);
+    memset(ram(micdata + 8), 0xaa, len + 8);
+    put_desc(micrx, 0, micdata, 4, 1, 1);
+    put_desc(micrx, 1, micdata + 8, len, 3, 2);
+    put_desc(micrx, 2, micdata + 8 + len, 8, 2, 0);
+    offer(micrx, 0);
+    wr16(micbar + 0x300c, 3);
+}
+
+static void test_microphone(void) {
+    HvVirtioSnd *d = board.snd;
+    if (!d) return;
+    hv_virtio_snd_enable_input(d);
+    micbar = VMAPPLE_PCIE_MMIO + 0x500000;
+    micqueue = VMAPPLE_MEM + 0x1400000;
+    micrx = micqueue + 0xc000;
+    micreq = micqueue + 0x11000;
+    micresp = micreq + 256;
+    micdata = micresp + 512;
+    setup_virtio(d->vio.pci.slot, micbar, micqueue);
+    setup_queue(micbar, micqueue + 0x8000, 2);
+    setup_queue(micbar, micrx, 3);
+    check("duplex PCM stream count", d->vio.config[4], 2);
+    check("duplex PCM_INFO", mic_ctl(0x100, 0, 2, 32, 0), 0x8000);
+    check("speaker first", ram(micresp)[4+24], 0);
+    check("microphone second", ram(micresp)[4+32+24], 1);
+    check("mic supports stereo", ram(micresp)[4+32+26], 2);
+    check("separate mic query", mic_ctl(0x100, 1, 1, 32, 0), 0x8000);
+    check("input direction", ram(micresp)[4+24], 1);
+    check("reject bad count", mic_ctl(0x100, 1, 2, 32, 0), 0x8001);
+    check("channel maps", mic_ctl(0x200, 0, 2, 24, 0), 0x8000);
+    check("second map is input", ram(micresp)[4+24+4], 1);
+    check("microphone jack", mic_ctl(1, 1, 1, 24, 0), 0x8000);
+    check("mic input pin", ram(micresp)[4+12], 0x20);
+    check("prepare before set rejected", mic_ctl(0x102, 1, 0, 0, 0), 0x8001);
+    check("unsupported mic format", mic_ctl(0x101, 1, 8192, 2048, 3), 0x8002);
+    check("speaker params", mic_ctl(0x101, 0, 8192, 2048, HV_VSND_FMT_FLOAT), 0x8000);
+    check("speaker prepare", mic_ctl(0x102, 0, 0, 0, 0), 0x8000);
+    check("speaker start", mic_ctl(0x104, 0, 0, 0, 0), 0x8000);
+    check("mic params", mic_ctl(0x101, 1, 8192, 2048, HV_VSND_FMT_S16), 0x8000);
+    check("mic prepare", mic_ctl(0x102, 1, 0, 0, 0), 0x8000);
+    mic_rx(2048);
+    check("RX held before start", used_idx(micrx), 0);
+    check("mic start", mic_ctl(0x104, 1, 0, 0, 0), 0x8000);
+    check("speaker parameters untouched", d->format, HV_VSND_FMT_FLOAT);
+    check("capture stream running", atomic_load(&d->mic.rate), 48000);
+    check("RX not completed ahead of clock", used_idx(micrx), 0);
+    float samples[512];
+    for (int i = 0; i < 512; i++) samples[i] = i & 1 ? -0.5f : 0.5f;
+    hv_virtio_snd_mic_feed(d, 42, samples, 512, 48000);
+    d->input.due = 1; /* make the held period due */
+    hv_virtio_snd_poll(d);
+    check("muted RX returned", used_idx(micrx), 1);
+    check("muted RX all zero", memcmp(ram(micdata + 8), (uint8_t[2048]){0}, 2048), 0);
+    check("RX status at end", *(uint32_t *)ram(micdata + 8 + 2048), 0x8000);
+    check("RX used length includes status", *(uint32_t *)ram(micrx + 0x2008), 2056);
+    hv_virtio_snd_mic_token(d, 42);
+    hv_virtio_snd_mic_feed(d, 42, samples, 512, 48000);
+    mic_rx(2048);
+    d->input.due = 1;
+    hv_virtio_snd_poll(d);
+    int16_t *data = (int16_t *)ram(micdata + 8);
+    check("stereo left", data[0], 16383);
+    check("stereo right", data[1], 16383);
+    check("second sample", data[2] == -16383, 1);
+    check("end of period", data[1023] == -16383, 1);
+    hv_virtio_snd_mic_feed(d, 42, samples, 512, 48000);
+    hv_virtio_snd_mic_token(d, 0);
+    hv_virtio_snd_mic_token(d, 43);
+    hv_virtio_snd_mic_feed(d, 42, samples, 512, 48000);
+    mic_rx(2048);
+    d->input.due = 1;
+    hv_virtio_snd_poll(d);
+    check("stale samples and old token rejected", memcmp(data, (uint8_t[2048]){0}, 2048), 0);
+    hv_virtio_snd_mic_feed(d, 43, samples, 240, 24000);
+    hv_virtio_snd_mic_feed(d, 43, samples, 240, 24000);
+    check("resamples across callbacks", d->mic.tail - d->mic.head, 959);
+    mic_rx(2048);
+    check("mic stop", mic_ctl(0x105, 1, 0, 0, 0), 0x8000);
+    check("no hardware request after stop", atomic_load(&d->mic.rate), 0);
+    check("mic release", mic_ctl(0x103, 1, 0, 0, 0), 0x8000);
+    check("release returns last RX", used_idx(micrx), 4);
+    check("speaker still running", d->running, 1);
+    check("release speakers", mic_ctl(0x103, 0, 0, 0, 0), 0x8000);
+    check("prepare float", mic_ctl(0x101, 1, 8192, 2048, HV_VSND_FMT_FLOAT), 0x8000);
+    mic_ctl(0x102, 1, 0, 0, 0);
+    mic_ctl(0x104, 1, 0, 0, 0);
+    hv_virtio_snd_mic_feed(d, 43, samples, 256, 48000);
+    mic_rx(2048);
+    d->input.due = 1;
+    hv_virtio_snd_poll(d);
+    check("float stereo", ((float *)data)[0] == 0.5f && ((float *)data)[3] == -0.5f, 1);
+    mic_rx(7);
+    check("short frame rejected", *(uint8_t *)ram(micdata + 8 + 7), 1);
+    mic_ctl(0x103, 1, 0, 0, 0);
+    check("set S32", mic_ctl(0x101, 1, 8192, 2048, HV_VSND_FMT_S32), 0x8000);
+    mic_ctl(0x102, 1, 0, 0, 0);
+    mic_ctl(0x104, 1, 0, 0, 0);
+    float clipped[3] = { 1.2f, -1.2f, 0.25f };
+    hv_virtio_snd_mic_feed(d, 43, clipped, 3, 48000);
+    mic_rx(2048);
+    d->input.due = 1;
+    hv_virtio_snd_poll(d);
+    check("32-bit high and low clamped", ((int32_t *)data)[0] == INT32_MAX && ((int32_t *)data)[2] == -INT32_MAX, 1);
+    check("32-bit underflow is silent", ((int32_t *)data)[511], 0);
+    hv_virtio_snd_mic_token(d, 0);
+    mic_rx(2048);
+    d->input.due = 1;
+    hv_virtio_snd_poll(d);
+    check("32-bit muted period", memcmp(data, (uint8_t[2048]){0}, 2048), 0);
+    wr8(micbar + 0x14, 0);
+    check("device reset disables mic", atomic_load(&d->mic.rate), 0);
+}
+
 static void test_sound_wakes(void) {
     HvVirtioSnd *d = board.snd;
     if (!d) return;
@@ -2165,6 +2295,7 @@ int main(void) {
     test_xhci_remote_wake();
     test_xhci_port_reset();
     test_sound_wakes();
+    test_microphone();
 
     hv_disk_close(&root);
     hv_disk_close(&aux);

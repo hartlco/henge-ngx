@@ -4,3 +4,5 @@
 #include "Native/HuskRPPairing.h"
 #include "hvsparse.h"
 #include "arch_archive.h"
+
+#include "Native/henge-mic.h"

@@ -6,7 +6,7 @@
 
 #include "virtio.h"
 
-/* virtio-snd (virtio 1.2, section 5.14) with one output stream: what
+/* virtio-snd (virtio 1.2, section 5.14) with playback and optional capture: what
    Virtualization.framework's VZVirtioSoundDeviceConfiguration gives a macOS
    guest, which AppleVirtIOSound drives.
 
@@ -34,6 +34,24 @@ typedef struct HvVirtioSndBackend {
     void *opaque;
 } HvVirtioSndBackend;
 
+typedef struct HvSndInput {
+    unsigned channels, format, rate_hz, frame_bytes;
+    int prepared, running, held;
+    uint64_t last, due;
+    HvVirtqElem elem;
+} HvSndInput;
+
+/* Only the virtual stream state is serialized. No host microphone data,
+   permission, or tap token is written to a saved Mac. */
+#define HV_MIC_FRAMES 8192u
+typedef struct HvMicBuffer {
+    _Atomic unsigned rate, busy, epoch;
+    _Atomic uint64_t token;
+    unsigned head, tail, seen, primed;
+    double phase;
+    float prev, samples[HV_MIC_FRAMES];
+} HvMicBuffer;
+
 typedef struct HvVirtioSnd {
     HvVirtio vio;
     HvVirtioSndBackend backend;
@@ -52,7 +70,13 @@ typedef struct HvVirtioSnd {
     uint32_t alsa_delay; /* in the old padding, outside both saved ranges */
     uint64_t underruns, xfers;
     _Atomic uint64_t wake_at; /* consumed position for the next completion or ring refill */
+    HvSndInput input;
+    HvMicBuffer mic;
 } HvVirtioSnd;
+
+void hv_virtio_snd_enable_input(HvVirtioSnd *d);
+void hv_virtio_snd_mic_token(HvVirtioSnd *d, uint64_t token);
+void hv_virtio_snd_mic_feed(HvVirtioSnd *d, uint64_t token, const float *pcm, unsigned frames, double hz);
 
 HvVirtioSnd *hv_virtio_snd_create(HvMachine *m, HvPcie *bus);
 /* CPU thread, each tick: return played buffers to the guest. */

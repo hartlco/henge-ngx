@@ -9,6 +9,7 @@ struct SessionView: View {
     let close: () -> Void
 
     @StateObject private var display = DisplayRouter()
+    @StateObject private var microphone = GuestMicrophone()
     @State private var error: String?
     @State private var state: Int32 = 0
     @State private var bootAttempt = 0
@@ -241,6 +242,18 @@ struct SessionView: View {
         }
         .statusBarHidden(zoomed || Device.isPad)
         .persistentSystemOverlays(.hidden)
+        .onChange(of: state) { _, newState in
+            if newState != 1 { microphone.disable() }
+        }
+        .onChange(of: pausing) { _, value in
+            if value { microphone.disable() }
+        }
+        .alert("Microphone", isPresented: Binding(
+            get: { microphone.failure != nil && !showDetails },
+            set: { if !$0 { microphone.failure = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(microphone.failure ?? "") }
         .sheet(isPresented: $showDetails) {
             details.onAppear {
                 SharedFolders.shareAll()
@@ -280,6 +293,7 @@ struct SessionView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             activeScene = phase == .active
+            if phase == .background { microphone.disable() }
             if bootRAM > 0 { henge_vm_allow_wake(activeScene ? 1 : 0) }
             returning = false
             guard phase != .active else {
@@ -338,6 +352,7 @@ struct SessionView: View {
         }
         .onDisappear {
             activeScene = false
+            microphone.disable()
             cancelText()
             launch?.cancel()
             Sharing.cancelSleepCheck()
@@ -458,6 +473,10 @@ struct SessionView: View {
                 Spacer()
                 tool("plus.magnifyingglass", "Zoom in") { zoomed = true }
                 Spacer()
+                if Device.isPad && bootSound {
+                    microphoneTool(tint: Desk.text)
+                    Spacer()
+                }
                 tool("info.circle", "Details") { showDetails = true }
                 Spacer()
                 tool("pause.fill", "Pause") { pauseTapped() }
@@ -559,6 +578,16 @@ struct SessionView: View {
         .accessibilityLabel(label)
     }
 
+    private func microphoneTool(tint: Color) -> some View {
+        tool(microphone.enabled ? "mic.fill" : "mic.slash",
+             microphone.enabled ? "Turn microphone off" : "Share microphone with Mac",
+             tint: microphone.capturing ? .orange : (microphone.enabled ? Desk.accentLight : tint)) {
+            microphone.toggle()
+        }
+        .accessibilityValue(microphone.status)
+        .disabled(microphone.requesting || guestAsleep || state != 1)
+    }
+
     // MARK: Filling the phone
 
     @ViewBuilder private func floatingControls(_ layout: MacDisplayLayout) -> some View {
@@ -569,6 +598,7 @@ struct SessionView: View {
             tool("keyboard", "Keyboard", tint: .white) { typing.toggle() }
             pasteTool
             tool(zoomed ? "minus.magnifyingglass" : "plus.magnifyingglass", zoomed ? "Zoom out" : "Zoom in", tint: zoomed ? Desk.accentLight : .white) { zoomed.toggle() }
+            if Device.isPad && bootSound { microphoneTool(tint: .white) }
             tool("info.circle", "Details", tint: .white) { showDetails = true }
             Rectangle().fill(Color.white.opacity(0.3)).frame(width: 1, height: 22).padding(.horizontal, 4)
             tool("pause.fill", "Pause", tint: .white) { pauseTapped() }
@@ -747,6 +777,15 @@ struct SessionView: View {
                     LabeledContent("Up", value: "\(Int(Date().timeIntervalSince(started))) s")
                 }
                 memoryNote
+                Section("Microphone") {
+                    Toggle("Share microphone with Mac", isOn: Binding(
+                        get: { microphone.enabled },
+                        set: { if $0 != microphone.enabled { microphone.toggle() } }
+                    )).disabled(!bootSound || state != 1 || guestAsleep || microphone.requesting)
+                    Text(bootSound ? microphone.status : "Enable Mac audio output and restart the Mac to use the microphone.")
+                        .font(.footnote)
+                    if let failure = microphone.failure { Text(failure).foregroundStyle(Desk.bad) }
+                }
                 Section("Display") {
                     if refreshHz > 0 {
                         LabeledContent("Mac display", value: "\(mac.screen.width) × \(mac.screen.height) · \(refreshHz) Hz")
@@ -1006,6 +1045,7 @@ struct SessionView: View {
             }
             if asleep != guestAsleep {
                 guestAsleep = asleep
+                if asleep { microphone.disable() }
                 resetAutoSleep()
                 HengeLog.log("session", asleep ? "macOS is asleep: the CPUs are stopped" : "macOS woke up")
                 if let percent = Battery.percent { HengeLog.log("sleep", "battery \(percent)%") }
